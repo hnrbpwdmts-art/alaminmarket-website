@@ -252,47 +252,143 @@ function Build-Lines($t, $isTest = $false) {
   return ,$L
 }
 
+# Draws ticket lines from index $st.i down the page. $u = drawing units per 1/100 inch.
+# Returns $true when the page is full and more lines are left.
+function Render-Lines($g, $st, $left, $top, $right, $bottom, $u) {
+  $y = [single]$top
+  $width = $right - $left
+  $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::Black, [single](2 * $u))
+  while ($st.i -lt $st.lines.Count) {
+    $ln = $st.lines[$st.i]
+    if ($ln.rule) {
+      if ($y + 10 * $u -gt $bottom) { $st.y = $y; return $true }
+      $g.DrawLine($pen, [single]$left, [single]($y + 5 * $u), [single]$right, [single]($y + 5 * $u))
+      $y += 10 * $u; $st.i++; continue
+    }
+    if ($ln.t -eq '') { $y += $ln.gap * $u; $st.i++; continue }
+    $fmt = New-Object System.Drawing.StringFormat
+    if ($ln.c) { $fmt.Alignment = [System.Drawing.StringAlignment]::Center }
+    $w = [int]($width - $ln.i * $u)
+    $size = $g.MeasureString($ln.t, $ln.f, $w, $fmt)
+    if (($y + $size.Height -gt $bottom) -and ($y -gt $top)) { $st.y = $y; return $true }
+    $rect = New-Object System.Drawing.RectangleF(([single]($left + $ln.i * $u)), $y, ([single]$w), ([single]($size.Height + 2)))
+    $g.DrawString($ln.t, $ln.f, [System.Drawing.Brushes]::Black, $rect, $fmt)
+    $y += $size.Height + $ln.gap * $u
+    $st.i++
+  }
+  $st.y = $y
+  return $false
+}
+
+# Turns a picture of the ticket into Star printer commands (fast, in C#)
+$script:RasterReady = $false
+try {
+  Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
+using System;
+using System.IO;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+public static class AlAminStarRaster {
+  static void W(MemoryStream ms, params byte[] b) { ms.Write(b, 0, b.Length); }
+  static void S(MemoryStream ms, string s) { foreach (char c in s) ms.WriteByte((byte)c); }
+  public static byte[] Build(Bitmap bmp, int height, int copies) {
+    int w = bmp.Width, bpl = (w + 7) / 8;
+    if (height > bmp.Height) height = bmp.Height;
+    BitmapData d = bmp.LockBits(new Rectangle(0, 0, w, height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+    int stride = d.Stride;
+    byte[] px = new byte[stride * height];
+    Marshal.Copy(d.Scan0, px, 0, px.Length);
+    bmp.UnlockBits(d);
+    MemoryStream ms = new MemoryStream();
+    byte[] line = new byte[bpl];
+    for (int c = 0; c < copies; c++) {
+      W(ms, 27, 42, 114, 65);               // ESC * r A   start raster mode
+      S(ms, "\x1b*rP0\0");                  // continuous paper
+      S(ms, "\x1b*rE13\0");                 // cut the paper at the end
+      for (int y = 0; y < height; y++) {
+        Array.Clear(line, 0, bpl);
+        int last = 0, row = y * stride;
+        for (int x = 0; x < w; x++) {
+          int i = row + x * 3;
+          if (px[i] + px[i + 1] + px[i + 2] < 480) { line[x >> 3] |= (byte)(0x80 >> (x & 7)); last = (x >> 3) + 1; }
+        }
+        if (last == 0) last = 1;            // blank line: one white byte
+        W(ms, 98, (byte)(last & 255), (byte)(last >> 8));
+        ms.Write(line, 0, last);
+      }
+      for (int f = 0; f < 24; f++) W(ms, 98, 1, 0, 0);   // a little space before the cut
+      W(ms, 27, 42, 114, 66);               // ESC * r B   end raster mode (prints and cuts)
+    }
+    return ms.ToArray();
+  }
+}
+"@
+  $script:RasterReady = $true
+} catch { Write-Log ('Direct printing not available: ' + $_.Exception.Message) }
+
+# Printing straight to the printer's port (Bluetooth COM port), skipping Windows printing
+function Print-Direct($port, $lines, $copies) {
+  if (-not $script:RasterReady) { throw 'Direct printing could not start on this computer. Open the log and send it for help.' }
+  $W = 576                                          # 72 mm at 203 dots per inch
+  $bmp = New-Object System.Drawing.Bitmap($W, 9000, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+  $bmp.SetResolution(203, 203)
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  try {
+    $g.Clear([System.Drawing.Color]::White)
+    $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+    $u = 2.03                                       # pixels per 1/100 inch
+    $st = @{ lines = $lines; i = 0; y = 0 }
+    [void](Render-Lines $g $st 8 6 ($W - 8) 8990 $u)
+    $height = [int][Math]::Ceiling($st.y) + 8
+    $data = [AlAminStarRaster]::Build($bmp, $height, [int]$copies)
+  } finally { $g.Dispose(); $bmp.Dispose() }
+
+  $sp = $null; $lastErr = $null
+  for ($try = 1; $try -le 4 -and -not $sp; $try++) {
+    try {
+      $p = New-Object System.IO.Ports.SerialPort($port, 115200)
+      $p.WriteTimeout = 30000
+      $p.Handshake = [System.IO.Ports.Handshake]::None
+      $p.Open()
+      $sp = $p
+    } catch { $lastErr = $_.Exception.Message; Start-Sleep -Seconds 3 }
+  }
+  if (-not $sp) { throw "Can't connect to the printer on $port. Check that it is on and close to the computer. ($lastErr)" }
+  try {
+    for ($o = 0; $o -lt $data.Length; $o += 2048) {
+      $sp.Write($data, $o, [Math]::Min(2048, $data.Length - $o))
+    }
+    $wait = 0
+    while ($sp.BytesToWrite -gt 0 -and $wait -lt 300) { Start-Sleep -Milliseconds 100; $wait++ }
+    Start-Sleep -Seconds 2
+  } finally { $sp.Close(); $sp.Dispose() }
+}
+
+function Get-PortName($name) { if ([string]$name -match '^(COM\d+)') { return $Matches[1] } else { return $null } }
+
 function Print-Ticket($t, $isTest = $false) {
   $name = $script:S.printer
   if (-not $name) { throw 'No printer chosen yet. Open Settings.' }
+  $copies = [Math]::Max(1, [Math]::Min(3, [int]$script:S.copies))
+  $lines = Build-Lines $t $isTest
+  $port = Get-PortName $name
+  if ($port) { Print-Direct $port $lines $copies; return }
+
   $doc = New-Object System.Drawing.Printing.PrintDocument
   $doc.PrinterSettings.PrinterName = $name
   if (-not $doc.PrinterSettings.IsValid) { throw "Windows can't find the printer `"$name`". Check that it is on and paired, or pick it again in Settings." }
   $doc.DocumentName = 'Order ' + $t.num
   $doc.PrintController = New-Object System.Drawing.Printing.StandardPrintController   # no pop-up while printing
-  $doc.PrinterSettings.Copies = [int16][Math]::Max(1, [Math]::Min(3, [int]$script:S.copies))
-  $script:PL = Build-Lines $t $isTest
-  $script:PI = 0
-  $doc.add_BeginPrint({ $script:PI = 0 })
+  $doc.PrinterSettings.Copies = [int16]$copies
+  $script:PST = @{ lines = $lines; i = 0; y = 0 }
+  $doc.add_BeginPrint({ $script:PST.i = 0 })
   $doc.add_PrintPage({
     param($sender, $e)
-    $g = $e.Graphics
-    $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+    $e.Graphics.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
     # The drawing starts at the corner of the printable area, so measure from there
     $pa = $e.PageSettings.PrintableArea
-    $m = @{ Left = [single]3; Top = [single]2; Right = [single]($pa.Width - 3); Bottom = [single]($pa.Height - 4) }
-    $m.Width = $m.Right - $m.Left
-    $y = $m.Top
-    $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::Black, 2)
-    while ($script:PI -lt $script:PL.Count) {
-      $ln = $script:PL[$script:PI]
-      if ($ln.rule) {
-        if ($y + 10 -gt $m.Bottom) { $e.HasMorePages = $true; return }
-        $g.DrawLine($pen, $m.Left, [single]($y + 5), $m.Right, [single]($y + 5))
-        $y += 10; $script:PI++; continue
-      }
-      if ($ln.t -eq '') { $y += $ln.gap; $script:PI++; continue }
-      $fmt = New-Object System.Drawing.StringFormat
-      if ($ln.c) { $fmt.Alignment = [System.Drawing.StringAlignment]::Center }
-      $w = [int]($m.Width - $ln.i)
-      $size = $g.MeasureString($ln.t, $ln.f, $w, $fmt)
-      if (($y + $size.Height -gt $m.Bottom) -and ($y -gt $m.Top)) { $e.HasMorePages = $true; return }
-      $rect = New-Object System.Drawing.RectangleF(([single]($m.Left + $ln.i)), $y, ([single]$w), ([single]($size.Height + 2)))
-      $g.DrawString($ln.t, $ln.f, [System.Drawing.Brushes]::Black, $rect, $fmt)
-      $y += $size.Height + $ln.gap
-      $script:PI++
-    }
-    $e.HasMorePages = $false
+    $e.HasMorePages = [bool](Render-Lines $e.Graphics $script:PST 3 2 ($pa.Width - 3) ($pa.Height - 4) 1)
   })
   try { $doc.Print() } finally { $doc.Dispose() }
 }
@@ -301,6 +397,7 @@ function Get-StuckJobs {
   # Print jobs waiting more than 2 minutes usually mean the printer is off or not connected
   try {
     $n = $script:S.printer
+    if (Get-PortName $n) { return 0 }
     $jobs = @(Get-CimInstance Win32_PrintJob -ErrorAction Stop | Where-Object { $_.Name -like "$n,*" })
     $old = @($jobs | Where-Object { $_.TimeSubmitted -and ((Get-Date) - $_.TimeSubmitted).TotalMinutes -gt 2 })
     return $old.Count
@@ -491,6 +588,7 @@ function Check-Orders([switch]$Manual) {
 }
 
 # ---------------- Settings window ----------------
+function Pick-Printer($item) { $port = Get-PortName $item; if ($port) { return $port } else { return [string]$item } }
 function Show-Settings {
   $form = New-Object System.Windows.Forms.Form
   $form.Text = "$AppName - Settings"
@@ -506,12 +604,16 @@ function Show-Settings {
   $intro.Text = 'New website orders print automatically on this printer. This app starts by itself with Windows.'
   $intro.SetBounds(15, $y, 430, 42); $form.Controls.Add($intro); $y += 50
 
-  $l1 = New-Object System.Windows.Forms.Label; $l1.Text = 'Receipt printer'; $l1.SetBounds(15, $y, 430, 22); $form.Controls.Add($l1); $y += 24
+  $l1 = New-Object System.Windows.Forms.Label; $l1.Text = 'Receipt printer (Bluetooth Star: pick the COM port, e.g. COM3)'; $l1.SetBounds(15, $y, 430, 22); $form.Controls.Add($l1); $y += 24
   $cbo = New-Object System.Windows.Forms.ComboBox
   $cbo.DropDownStyle = 'DropDownList'; $cbo.SetBounds(15, $y, 425, 28)
+  # Bluetooth printers print best straight to their COM port
+  foreach ($c in ([System.IO.Ports.SerialPort]::GetPortNames() | Sort-Object -Unique)) { [void]$cbo.Items.Add("$c - Bluetooth printer (direct)") }
   foreach ($p in [System.Drawing.Printing.PrinterSettings]::InstalledPrinters) { [void]$cbo.Items.Add($p) }
-  if ($script:S.printer -and $cbo.Items.Contains($script:S.printer)) { $cbo.SelectedItem = $script:S.printer }
-  else { foreach ($p in $cbo.Items) { if ($p -match 'Star|TSP') { $cbo.SelectedItem = $p; break } } }
+  foreach ($item in $cbo.Items) {
+    if ($script:S.printer -and ($item -eq $script:S.printer -or ((Get-PortName $script:S.printer) -and (Get-PortName $item) -eq (Get-PortName $script:S.printer)))) { $cbo.SelectedItem = $item; break }
+  }
+  if (-not $cbo.SelectedItem) { foreach ($p in $cbo.Items) { if ($p -match 'Star|TSP') { $cbo.SelectedItem = $p; break } } }
   $form.Controls.Add($cbo); $y += 40
 
   $l2 = New-Object System.Windows.Forms.Label; $l2.Text = 'Print key (the PRINT_KEY you put in the order sheet script)'; $l2.SetBounds(15, $y, 430, 22); $form.Controls.Add($l2); $y += 24
@@ -537,7 +639,7 @@ function Show-Settings {
     try {
       if (-not $cbo.SelectedItem) { $status.Text = 'Pick the printer first.'; return }
       $keep = $script:S.printer; $keepCopies = $script:S.copies
-      $script:S.printer = [string]$cbo.SelectedItem; $script:S.copies = 1
+      $script:S.printer = Pick-Printer $cbo.SelectedItem; $script:S.copies = 1
       try { Print-Ticket (Get-TestTicket) $true } finally { $script:S.printer = $keep; $script:S.copies = $keepCopies }
       $status.ForeColor = [System.Drawing.Color]::FromArgb(0, 110, 50)
       $status.Text = 'Test sent to the printer. Did a ticket come out?'
@@ -553,7 +655,7 @@ function Show-Settings {
       $r = Invoke-Api @{ action = 'check' } $script:S.url $key
       if (-not $r.ok) { $status.Text = (Explain-Error $r.error); return }
     } catch { $status.Text = "Couldn't reach the order sheet: " + $_.Exception.Message; return }
-    $script:S.printer = [string]$cbo.SelectedItem
+    $script:S.printer = Pick-Printer $cbo.SelectedItem
     $script:S.key = $key
     $script:S.copies = if ($chk2.Checked) { 2 } else { 1 }
     $script:S.sound = $chkS.Checked

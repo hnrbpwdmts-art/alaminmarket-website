@@ -16,13 +16,14 @@ working exactly as before; printing is extra.
 
 ## One-time setup
 1. Apps Script: in the order sheet, Extensions > Apps Script. Paste the newest
-   `backend/Code.gs`, put your passcode (line 21) and CALL_SECRET (line 25) back,
+   `backend/Code.gs`, put your passcode (line 22) and CALL_SECRET (line 26) back,
    and make up a print key on line 32, e.g. `var PRINT_KEY = "printAlAmin2026";`
    Deploy > Manage deployments > edit > Version: New version > Deploy.
 2. On the laptop, open **alaminmarket.com/printer/** and download the zip.
 3. Right-click the zip > **Extract All** > open the folder > double-click **Install**.
    If Windows says "Windows protected your PC": More info > Run anyway.
-4. In the setup window: pick the Star printer, type the print key, press
+4. In the setup window: pick the printer (Bluetooth Star: the "COMx - Bluetooth printer (direct)" line,
+   using the Outgoing port from Bluetooth settings > More Bluetooth settings > COM Ports), type the print key, press
    **Print a test ticket**, then **Save and start**.
 
 ## Everyday use
