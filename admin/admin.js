@@ -454,10 +454,6 @@
       ut.appendChild(chip(u[1], walk.unit === u[0], function () { walk.unit = u[0]; walk.qty = 1; wRender(); }));
     });
     $("adm-walk-qty").textContent = fmtAmt(walk.qty, walk.unit);
-    var qk = $("adm-walk-quick"); qk.textContent = "";
-    (walk.unit === "lb" ? [0.5, 1, 2, 3, 5, 10] : [1, 2, 3, 4, 6]).forEach(function (n) {
-      qk.appendChild(chip(fmtAmt(n, walk.unit), walk.qty === n, function () { walk.qty = n; wRender(); }));
-    });
     var packs = wPacking(item, picked), pk = $("adm-walk-pack"); pk.textContent = "";
     if (walk.pack && packs.indexOf(walk.pack) === -1) walk.pack = "";
     $("adm-walk-pack-q").hidden = !packs.length;
