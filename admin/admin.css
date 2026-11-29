@@ -178,3 +178,15 @@
 .adm-walk-list strong { display: block; }
 .adm-walk-list span { display: block; font-size: .9rem; color: var(--muted); }
 .adm-walk-list button { border: 0; background: #fff; border-radius: 10px; width: 36px; height: 36px; font-size: 1.1rem; cursor: pointer; flex: none; }
+.adm-walk-h { margin: 4px 0 -4px; font-size: 1.05rem; color: var(--green-dark, #143726); }
+.adm-walk .order-cats { margin: 0; }
+.adm-walk-card { border: 2px solid var(--green); border-radius: 16px; padding: 12px 14px 14px; background: #fff; display: flex; flex-direction: column; gap: 10px; }
+.adm-walk-card[hidden] { display: none; }
+.adm-walk-card-title { margin: 0; font-family: var(--serif); font-weight: 700; font-size: 1.25rem; color: var(--green-dark, #143726); }
+.adm-walk-card .order-q { margin-top: 2px; }
+.adm-walk-qty { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.adm-walk-quick { margin-top: 8px; }
+.adm-walk-quick .order-opt { padding: 6px 12px; font-size: .9rem; }
+.adm-walk-addbtn { min-height: 50px; justify-content: center; font-size: 1.05rem; }
+.adm-walk-empty { margin: 0; color: var(--muted); font-size: .92rem; }
+.adm-walk-empty[hidden] { display: none; }
