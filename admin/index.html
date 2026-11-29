@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#1d4a34">
   <link rel="icon" href="../images/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
-  <link rel="stylesheet" href="../styles.css?v=20261128b">
-  <link rel="stylesheet" href="admin.css?v=20261128b">
+  <link rel="stylesheet" href="../styles.css?v=20261128c">
+  <link rel="stylesheet" href="admin.css?v=20261128c">
 </head>
 <body class="admin-body">
   <header class="adm-top">
@@ -108,27 +108,30 @@
       <button type="button" class="adm-icon-btn" id="adm-walk-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <p class="adm-walk-note">Prints on the meat counter printer. Not saved as an order. Customers never see this.</p>
-    <div class="adm-walk-row">
-      <label class="order-field">Customer name (optional)<input id="adm-walk-name" type="text" autocomplete="off" maxlength="80" placeholder="e.g. Ahmed"></label>
-      <label class="order-field">Ready
-        <select id="adm-walk-ready"><option>Waiting now</option><option>In 15 min</option><option>In 30 min</option><option>In 1 hour</option><option>Later today</option></select>
-      </label>
-    </div>
-    <fieldset class="adm-walk-add">
-      <legend>Add an item</legend>
-      <label class="order-field">Item<select id="adm-walk-item"></select></label>
-      <label class="order-field" id="adm-walk-own-wrap" hidden>Type the item<input id="adm-walk-own" type="text" maxlength="100" placeholder="e.g. Goat liver"></label>
-      <div class="adm-walk-row">
-        <label class="order-field">Amount<input id="adm-walk-qty" type="number" inputmode="decimal" min="0" step="0.25" value="1"></label>
-        <label class="order-field">Unit<select id="adm-walk-unit"><option value="lb">lb</option><option value="count">pieces / whole</option></select></label>
+    <h3 class="adm-walk-h">1. Pick an item</h3>
+    <div class="order-cats adm-walk-cats" id="adm-walk-cats" role="tablist"></div>
+    <div class="order-opts order-opts-grid" id="adm-walk-items"></div>
+    <div class="adm-walk-card" id="adm-walk-card" hidden>
+      <p class="adm-walk-card-title" id="adm-walk-card-title"></p>
+      <label class="order-field" id="adm-walk-own-wrap" hidden>Item name<input id="adm-walk-own" type="text" maxlength="100" placeholder="e.g. Goat liver"></label>
+      <div id="adm-walk-choices"></div>
+      <label class="order-field adm-walk-own-cut">✏️ Or type the cut yourself<input id="adm-walk-cut" type="text" maxlength="300" placeholder="e.g. Curry cut, small pieces, no fat"></label>
+      <div class="order-q"><p class="order-q-label">How much?</p>
+        <div class="adm-walk-qty">
+          <div class="order-opts order-unit-toggle" id="adm-walk-unit"></div>
+          <div class="order-stepper"><button type="button" class="order-step-btn" id="adm-walk-minus" aria-label="Less">−</button><span class="order-step-val" id="adm-walk-qty" aria-live="polite"></span><button type="button" class="order-step-btn" id="adm-walk-plus" aria-label="More">+</button></div>
+        </div>
+        <div class="order-opts adm-walk-quick" id="adm-walk-quick"></div>
       </div>
-      <div id="adm-walk-choices" class="adm-walk-choices"></div>
-      <label class="order-field">✏️ Or type the cut yourself<input id="adm-walk-cut" type="text" maxlength="300" placeholder="e.g. Curry cut, small pieces, no fat"></label>
-      <label class="order-field">Packing<select id="adm-walk-pack"></select></label>
+      <div class="order-q" id="adm-walk-pack-q"><p class="order-q-label">Packing</p><div class="order-opts" id="adm-walk-pack"></div></div>
       <label class="order-field">Note for this item (optional)<input id="adm-walk-special" type="text" maxlength="300" placeholder="e.g. Clean well"></label>
-      <button type="button" class="btn btn-outline" id="adm-walk-addbtn">+ Add to ticket</button>
-    </fieldset>
+      <button type="button" class="btn btn-primary adm-walk-addbtn" id="adm-walk-addbtn">+ Add to ticket</button>
+    </div>
+    <h3 class="adm-walk-h">2. Ticket</h3>
     <ul class="adm-walk-list" id="adm-walk-list"></ul>
+    <p class="adm-walk-empty" id="adm-walk-empty">No items yet. Pick an item above.</p>
+    <label class="order-field">Customer name (optional)<input id="adm-walk-name" type="text" autocomplete="off" maxlength="80" placeholder="e.g. Ahmed"></label>
+    <div class="order-q"><p class="order-q-label">Ready</p><div class="order-opts" id="adm-walk-ready"></div></div>
     <label class="order-field">Notes for the whole ticket (optional)<textarea id="adm-walk-notes" rows="2" maxlength="600"></textarea></label>
     <button type="button" class="btn btn-primary adm-deal-send" id="adm-walk-print" disabled>🖨️ Print ticket</button>
     <p class="adm-deal-msg" id="adm-walk-msg" role="status" hidden></p>
@@ -136,8 +139,8 @@
 
   <div class="order-toast" id="adm-toast" role="status" aria-live="polite"></div>
 
-  <script src="../site-config.js?v=20261128b"></script>
-  <script src="../meat-menu.js?v=20261128b"></script>
-  <script src="admin.js?v=20261128b"></script>
+  <script src="../site-config.js?v=20261128c"></script>
+  <script src="../meat-menu.js?v=20261128c"></script>
+  <script src="admin.js?v=20261128c"></script>
 </body>
 </html>
