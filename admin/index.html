@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#1d4a34">
   <link rel="icon" href="../images/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
-  <link rel="stylesheet" href="../styles.css?v=20261128c">
-  <link rel="stylesheet" href="admin.css?v=20261128c">
+  <link rel="stylesheet" href="../styles.css?v=20261128d">
+  <link rel="stylesheet" href="admin.css?v=20261128d">
 </head>
 <body class="admin-body">
   <header class="adm-top">
@@ -135,12 +135,18 @@
     <label class="order-field">Notes for the whole ticket (optional)<textarea id="adm-walk-notes" rows="2" maxlength="600"></textarea></label>
     <button type="button" class="btn btn-primary adm-deal-send" id="adm-walk-print" disabled>🖨️ Print ticket</button>
     <p class="adm-deal-msg" id="adm-walk-msg" role="status" hidden></p>
+    <div class="adm-walk-result" id="adm-walk-result" role="status" aria-live="polite" hidden>
+      <p class="adm-walk-result-title" id="adm-walk-result-title"></p>
+      <p class="adm-walk-result-help" id="adm-walk-result-help"></p>
+      <div class="adm-walk-result-ticket" id="adm-walk-result-ticket"></div>
+      <button type="button" class="btn btn-outline" id="adm-walk-result-ok">OK, close this</button>
+    </div>
   </div>
 
   <div class="order-toast" id="adm-toast" role="status" aria-live="polite"></div>
 
-  <script src="../site-config.js?v=20261128c"></script>
-  <script src="../meat-menu.js?v=20261128c"></script>
-  <script src="admin.js?v=20261128c"></script>
+  <script src="../site-config.js?v=20261128d"></script>
+  <script src="../meat-menu.js?v=20261128d"></script>
+  <script src="admin.js?v=20261128d"></script>
 </body>
 </html>

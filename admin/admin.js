@@ -497,11 +497,65 @@
             "Couldn't send. Check your internet and try again.", true);
           wRender(); return;
         }
+        wTrack({ id: res.id || "", num: res.orderNumber, name: $("adm-walk-name").value.trim(), ready: walk.ready,
+          notes: $("adm-walk-notes").value.trim(), items: walk.items.slice() });
         walk.items = []; walk.ready = READY[0]; walk.item = ""; $("adm-walk-name").value = ""; $("adm-walk-notes").value = "";
-        wRender(); wMsg("✅ Sent to the printer (" + res.orderNumber + "). It prints in about 15 seconds.");
+        wRender();
       })
       .catch(function () { walk.sending = false; wRender(); wMsg("Couldn't reach the order sheet. Check your internet and try again.", true); });
   }
+  // After printing: show the ticket and keep checking until the printer has printed it
+  var LATE_MS = 75000;
+  function wResult(state) {
+    var t = walk.last, box = $("adm-walk-result");
+    if (!t) { box.hidden = true; return; }
+    box.hidden = false;
+    box.classList.toggle("is-ok", state === "printed");
+    box.classList.toggle("is-late", state === "late");
+    $("adm-walk-result-title").textContent =
+      state === "printed" ? "✅ Printed: " + t.num :
+      state === "late" ? "⚠️ Not printed yet: " + t.num :
+      state === "unknown" ? "✅ Sent to the printer: " + t.num :
+      "⏳ Waiting for the printer… " + t.num;
+    $("adm-walk-result-help").textContent =
+      state === "late" ? "The printer may be off, out of paper, or too far from the laptop (check the icon near the laptop's clock). It will print by itself once the printer is back. Meanwhile, here is the ticket to write down:" :
+      state === "unknown" ? "It prints in about 15 seconds. (Paste the newest Code.gs to see when it has printed.)" :
+      state === "printed" ? "" : "Usually takes 10–20 seconds.";
+    var tk = $("adm-walk-result-ticket"); tk.textContent = "";
+    var head = [t.name || "Walk-in", t.ready].filter(Boolean).join(" · ");
+    tk.appendChild(el("p", null, head));
+    t.items.forEach(function (it) {
+      var p = el("p"); p.appendChild(el("b", null, (it.unit === "lb" ? it.qty + " lb " : it.qty + " x ") + it.item));
+      [it.cuts, it.packing, it.special ? "Note: " + it.special : ""].filter(Boolean).forEach(function (x) { p.appendChild(document.createElement("br")); p.appendChild(document.createTextNode(x)); });
+      tk.appendChild(p);
+    });
+    if (t.notes) tk.appendChild(el("p", null, "Notes: " + t.notes));
+  }
+  function wTrack(t) {
+    clearTimeout(walk.timer);
+    walk.last = t; t.at = Date.now();
+    if (!t.id) { wResult("unknown"); return; }
+    wResult("waiting");
+    var poll = function () {
+      if (walk.last !== t) return;
+      api({ action: "ticketStatus", ids: [t.id] }).then(function (res) {
+        if (walk.last !== t) return;
+        var st = res && res.ok && res.status ? res.status[t.id] : undefined;
+        if (st === undefined && !(res && res.status)) { wResult("unknown"); return; }
+        if (st) { wResult("printed"); return; }
+        var age = Date.now() - t.at;
+        wResult(age >= LATE_MS ? "late" : "waiting");
+        if (age < 15 * 60000) walk.timer = setTimeout(poll, age < 90000 ? 4000 : 15000);
+      }).catch(function () {
+        if (walk.last !== t) return;
+        var age = Date.now() - t.at;
+        if (age >= LATE_MS) wResult("late");
+        if (age < 15 * 60000) walk.timer = setTimeout(poll, 10000);
+      });
+    };
+    walk.timer = setTimeout(poll, 4000);
+  }
+  $("adm-walk-result-ok").addEventListener("click", function () { clearTimeout(walk.timer); walk.last = null; wResult(); });
   function wOpen() {
     $("adm-walk").hidden = false; $("adm-walk-bg").hidden = false; wMsg("");
     if (!walk.cat) walk.cat = ((M.categories || [])[0] || {}).id || "";

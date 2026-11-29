@@ -226,6 +226,7 @@ function adminRequest(d) {
     if (d.action === "dealInfo") return jsonReply(dealInfo());
     if (d.action === "sendDeal") return jsonReply(sendDeal(d));
     if (d.action === "quickPrint") return jsonReply(quickPrint(d.order || {}));
+    if (d.action === "ticketStatus") return jsonReply(ticketStatus(d.ids));
     return jsonReply({ ok: true });
   } catch (err) {
     return jsonReply({ ok: false, error: "server", detail: String(err).slice(0, 200) });
@@ -927,5 +928,19 @@ function quickPrint(o) {
     name: String(o.name || "").trim().slice(0, 80) || "Walk-in", notes: String(o.notes || "").slice(0, 600),
     items: items, message: ""
   }, now, phone.length === 12 ? phone : "", "");
-  return { ok: true, orderNumber: num };
+  return { ok: true, orderNumber: num, id: num };
+}
+
+// Has this ticket printed yet? (the staff page asks after a walk-in ticket)
+function ticketStatus(ids) {
+  ids = (Array.isArray(ids) ? ids : []).map(String).slice(0, 10);
+  var out = {}, sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Printing");
+  if (!sh || sh.getLastRow() < 2) return { ok: true, status: out };
+  var first = Math.max(2, sh.getLastRow() - 199);
+  var rows = sh.getRange(first, 1, sh.getLastRow() - first + 1, PRINT_HEADERS.length).getValues();
+  rows.forEach(function (r) {   // matched by ticket number (W1128-123)
+    var id = String(r[1]);
+    if (ids.indexOf(id) > -1) out[id] = r[9] instanceof Date ? r[9].toISOString() : (String(r[9] || "") ? "yes" : "");
+  });
+  return { ok: true, status: out };
 }
