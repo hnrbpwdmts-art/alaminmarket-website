@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#1d4a34">
   <link rel="icon" href="../images/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
-  <link rel="stylesheet" href="../styles.css?v=20261128a">
-  <link rel="stylesheet" href="admin.css?v=20261128a">
+  <link rel="stylesheet" href="../styles.css?v=20261128b">
+  <link rel="stylesheet" href="admin.css?v=20261128b">
 </head>
 <body class="admin-body">
   <header class="adm-top">
@@ -41,6 +41,7 @@
 
     <!-- Orders -->
     <section id="adm-app" hidden>
+      <button type="button" class="adm-deal-open adm-walk-open" id="adm-walk-open">🖨️ Print a walk-in ticket</button>
       <button type="button" class="adm-deal-open" id="adm-deal-open">📣 Send a deal by text</button>
       <div class="adm-tabs" role="tablist" id="adm-tabs"></div>
       <p class="adm-status-line" id="adm-status-line" aria-live="polite"></p>
@@ -99,10 +100,44 @@
     <ul class="adm-deal-hist" id="adm-deal-hist"></ul>
   </div>
 
+  <!-- Walk-in / quick ticket: type and print only (not saved as an order) -->
+  <div class="adm-sheet-bg" id="adm-walk-bg" hidden></div>
+  <div class="adm-sheet adm-deal adm-walk" id="adm-walk" role="dialog" aria-modal="true" aria-labelledby="adm-walk-title" hidden>
+    <div class="adm-sheet-head">
+      <h2 id="adm-walk-title">🖨️ Walk-in ticket</h2>
+      <button type="button" class="adm-icon-btn" id="adm-walk-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <p class="adm-walk-note">Prints on the meat counter printer. Not saved as an order. Customers never see this.</p>
+    <div class="adm-walk-row">
+      <label class="order-field">Customer name (optional)<input id="adm-walk-name" type="text" autocomplete="off" maxlength="80" placeholder="e.g. Ahmed"></label>
+      <label class="order-field">Ready
+        <select id="adm-walk-ready"><option>Waiting now</option><option>In 15 min</option><option>In 30 min</option><option>In 1 hour</option><option>Later today</option></select>
+      </label>
+    </div>
+    <fieldset class="adm-walk-add">
+      <legend>Add an item</legend>
+      <label class="order-field">Item<select id="adm-walk-item"></select></label>
+      <label class="order-field" id="adm-walk-own-wrap" hidden>Type the item<input id="adm-walk-own" type="text" maxlength="100" placeholder="e.g. Goat liver"></label>
+      <div class="adm-walk-row">
+        <label class="order-field">Amount<input id="adm-walk-qty" type="number" inputmode="decimal" min="0" step="0.25" value="1"></label>
+        <label class="order-field">Unit<select id="adm-walk-unit"><option value="lb">lb</option><option value="count">pieces / whole</option></select></label>
+      </div>
+      <div id="adm-walk-choices" class="adm-walk-choices"></div>
+      <label class="order-field">✏️ Or type the cut yourself<input id="adm-walk-cut" type="text" maxlength="300" placeholder="e.g. Curry cut, small pieces, no fat"></label>
+      <label class="order-field">Packing<select id="adm-walk-pack"></select></label>
+      <label class="order-field">Note for this item (optional)<input id="adm-walk-special" type="text" maxlength="300" placeholder="e.g. Clean well"></label>
+      <button type="button" class="btn btn-outline" id="adm-walk-addbtn">+ Add to ticket</button>
+    </fieldset>
+    <ul class="adm-walk-list" id="adm-walk-list"></ul>
+    <label class="order-field">Notes for the whole ticket (optional)<textarea id="adm-walk-notes" rows="2" maxlength="600"></textarea></label>
+    <button type="button" class="btn btn-primary adm-deal-send" id="adm-walk-print" disabled>🖨️ Print ticket</button>
+    <p class="adm-deal-msg" id="adm-walk-msg" role="status" hidden></p>
+  </div>
+
   <div class="order-toast" id="adm-toast" role="status" aria-live="polite"></div>
 
-  <script src="../site-config.js?v=20261128a"></script>
-  <script src="../meat-menu.js?v=20261128a"></script>
-  <script src="admin.js?v=20261128a"></script>
+  <script src="../site-config.js?v=20261128b"></script>
+  <script src="../meat-menu.js?v=20261128b"></script>
+  <script src="admin.js?v=20261128b"></script>
 </body>
 </html>

@@ -137,6 +137,12 @@ packing/bags, notes) and marks them printed. Setup: `printer/README.md`.
   tickets and nothing else. Keep it different from the passcode. `""` = off.
 - Re-add it on line 32 every time you paste a new Code.gs (like the passcode and CALL_SECRET).
 
+## Walk-in tickets (staff page)
+
+"🖨️ Print a walk-in ticket" on the staff page: pick items and cuts (or type
+your own item and cut), press Print. The ticket goes to the order printer only;
+it is not saved as an order and there are no calls or emails. Needs PRINT_KEY.
+
 ## Phone call reminders for new orders (Twilio)
 
 When an order comes in (website, WhatsApp, or text), the store landline rings and reads the order
