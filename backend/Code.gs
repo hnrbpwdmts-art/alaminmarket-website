@@ -10,6 +10,7 @@
  *   Orders     one row per order
  *   Items      one row per item (best for "what sells" research)
  *   Customers  one row per phone number: first/last order, order count, opt-in
+ *   Printing   order tickets for the order printer app (only when PRINT_KEY is set)
  */
 
 // Website orders are emailed here. Separate several addresses with commas.
@@ -24,6 +25,11 @@ var ADMIN_PASSCODE = "";
 // CALL_SECRET must be the same text as CALL_SECRET in Cloudflare. "" = calls off.
 var CALL_SECRET = "";
 var CALL_URL = "https://alaminmarket.com/api/call-order";
+
+// Order printer app on the store laptop (see printer/README.md).
+// Make up a key (at least 8 letters/numbers, different from the passcode),
+// put it here, and type the same key into the printer app once. "" = printing off.
+var PRINT_KEY = "";
 var SMS_URL = "https://alaminmarket.com/api/sms";        // texts (deals, welcome, replies) go through here
 var SMS_FORCE_READY = false;     // texting turns on by itself when Twilio approves the campaign; set true only if the staff page still says "waiting" after approval
 var DEAL_HOURS = [9, 20];        // deals only go out between 9 AM and 8 PM (store time)
@@ -48,6 +54,7 @@ var ITEM_HEADERS = ["Sent at", "Order #", "Category", "Item", "Choices", "Specia
 var CUSTOMER_HEADERS = ["Phone", "Name", "First order", "Last order", "Orders", "Texts opt-in",
   "Opt-in date", "Opt-in wording", "Email", "Signed up from", "Opted out"];
 var DEAL_HEADERS = ["Time", "Message", "Recipients", "Sent", "Failed", "Test", "Failures"];
+var PRINT_HEADERS = ["Time", "Order #", "Channel", "Pickup/Delivery", "Day", "Time slot", "Name", "Update", "Ticket", "Printed"];
 
 function doPost(e) {
   var parsed = null;
@@ -57,6 +64,7 @@ function doPost(e) {
   if (parsed && parsed.chat) return chatRequest(parsed);
   if (parsed && parsed.subscribe) return subscribe(parsed);
   if (parsed && parsed.smsIn) return smsIn(parsed);
+  if (parsed && parsed.printer) return printerRequest(parsed);
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -78,6 +86,7 @@ function doPost(e) {
       safe(d.notes), d.marketingOptIn ? "Yes" : "No", safe(d.optInText), safe(d.source), d.device
     ]);
     if (CALL_SECRET && CALL_CHANNELS.indexOf(d.channel) > -1) startCalls(orders, d.orderNumber);
+    if (PRINT_KEY) { try { queueTicket(ss, d, when, phone, itemsText); } catch (printErr) { /* printing is a bonus */ } }
 
     var itemSheet = sheet(ss, "Items", ITEM_HEADERS);
     d.items.forEach(function (it) {
@@ -762,4 +771,133 @@ function smsIn(d) {
   csh.appendRow([new Date(), id, "Customer", safe(name), asText(from), safe(body), "Text message"]);
   emailChat(id, { name: name || from, phone: from }, body);
   return reply("ok");
+}
+
+
+/* ---------------- Order printer app (store laptop) ---------------- */
+/* Each new order gets a row in the Printing tab. The printer app on the store
+   laptop asks for unprinted tickets every few seconds ("next"), prints them,
+   then marks them printed ("done"). Setup: printer/README.md */
+
+function queueTicket(ss, d, when, phone, itemsText) {
+  var ticket = kitchenTicket(d, phone);
+  var sh = sheet(ss, "Printing", PRINT_HEADERS);
+  // Written as text so Sheets never turns a ticket line into a formula
+  sh.appendRow([when, String(d.orderNumber), d.channel || "Website", d.mode === "delivery" ? "Delivery" : "Pickup",
+    safe(d.day || d.date || ""), safe(d.time || ""), safe(String(d.name || "").slice(0, 80)), d.update ? "Yes" : "",
+    /^[=+\-@]/.test(ticket) ? "'" + ticket : ticket, ""]);
+}
+
+// Kitchen-style ticket. Lines starting with #ITEM, #CUT, #PACK, #NOTE are laid out by the printer app:
+//   5 lb  Chicken Breast      (big)
+//   Small pieces
+//   1 lb packs = 5 bags
+function kitchenTicket(d, phone) {
+  var msg = String(d.message || "").split("\n"), out = [];
+  var pick = function (re) { return msg.filter(function (l) { return re.test(l); }); };
+  out.push("Name: " + String(d.name || "").slice(0, 80));
+  if (phone) out.push("Phone: " + prettyPhone(phone));
+  if (d.mode === "delivery" && d.address) out.push("Address: " + d.address);
+  out = out.concat(pick(/^(Distance:|\*\*)/));
+  out.push("");
+  (d.items || []).forEach(function (it) {
+    var qty = Number(it.qty) || 0, lb = it.unit === "lb";
+    var amount = lb ? fmtNum(qty) + " lb" : fmtNum(qty) + " x";
+    if (it.request) {
+      out.push("#ITEM ITEM REQUEST (check availability)");
+      if (it.cuts || it.choices) out.push("#CUT " + (it.cuts || it.choices));
+    } else {
+      out.push("#ITEM " + amount + "  " + it.item);
+      var cuts = it.cuts != null && it.cuts !== "" ? it.cuts : (it.packing ? "" : it.choices);
+      if (cuts) out.push("#CUT " + cuts);
+      if (it.packing) out.push("#PACK " + packText(it.packing, qty, lb));
+    }
+    if (it.special) out.push("#NOTE " + it.special);
+    out.push("");
+  });
+  out = out.concat(pick(/^(Delivery estimate|Estimated total|Total:|Estimate shown)/));
+  if (d.notes) out.push("Notes: " + d.notes);
+  return out.join("\n").slice(0, 8000);
+}
+
+function fmtNum(n) { return String(Math.round(n * 100) / 100); }
+function prettyPhone(p) {
+  var m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(p);
+  return m ? "(" + m[1] + ") " + m[2] + "-" + m[3] : p;
+}
+// "1 lb packs" for 5 lb -> "1 lb packs = 5 bags"
+function packText(pack, qty, lb) {
+  var m = /^(\d+(?:\.\d+)?) lb packs$/i.exec(pack);
+  if (lb && m && qty > 0) { var n = Math.ceil(qty / Number(m[1]) - 0.001); return pack + " = " + n + (n === 1 ? " bag" : " bags"); }
+  if (/^All in one bag$/i.test(pack)) return "1 bag (all together)";
+  return pack;
+}
+
+function printerRequest(d) {
+  if (!PRINT_KEY || PRINT_KEY.length < 8) return jsonReply({ ok: false, error: "not_set" });
+  var cache = CacheService.getScriptCache();
+  var fails = Number(cache.get("printFails") || 0);
+  if (fails >= 10) return jsonReply({ ok: false, error: "locked" });
+  if (String(d.key || "") !== PRINT_KEY) {
+    cache.put("printFails", String(fails + 1), 900);
+    return jsonReply({ ok: false, error: "wrong_key" });
+  }
+  try {
+    if (d.action === "next") return jsonReply({ ok: true, tickets: printTickets(false, 5) });
+    if (d.action === "last") return jsonReply({ ok: true, tickets: printTickets(true, 1) });
+    if (d.action === "recent") return jsonReply({ ok: true, tickets: printTickets(true, 25) });   // for the Reprint window
+    if (d.action === "done") return jsonReply(markPrinted(d.ids));
+    return jsonReply({ ok: true });
+  } catch (err) {
+    return jsonReply({ ok: false, error: "server", detail: String(err).slice(0, 200) });
+  }
+}
+
+function ticketId(r) {
+  var t = r[0] instanceof Date ? r[0].getTime() : String(r[0]);
+  return String(r[1]) + "@" + t;
+}
+
+// Unprinted tickets from the last 24 hours, oldest first (or the newest ones, for "Reprint last")
+function printTickets(newest, max) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Printing");
+  if (!sh || sh.getLastRow() < 2) return [];
+  var first = Math.max(2, sh.getLastRow() - 199);
+  var rows = sh.getRange(first, 1, sh.getLastRow() - first + 1, PRINT_HEADERS.length).getValues();
+  var since = Date.now() - 24 * 3600000, out = [];
+  var pick = function (r) {
+    return { id: ticketId(r), num: String(r[1]), channel: String(r[2]), mode: String(r[3]), day: String(r[4]),
+      time: String(r[5]), name: String(r[6]), update: r[7] === "Yes", ticket: String(r[8]).replace(/^'/, ""),
+      sentAt: r[0] instanceof Date ? r[0].toISOString() : String(r[0]) };
+  };
+  if (newest) {
+    for (var j = rows.length - 1; j >= 0 && out.length < max; j--) if (rows[j][1]) out.push(pick(rows[j]));
+    return out;
+  }
+  for (var i = 0; i < rows.length && out.length < max; i++) {
+    var r = rows[i], t = r[0] instanceof Date ? r[0].getTime() : new Date(r[0]).getTime();
+    if (!r[1] || String(r[9] || "") || !(t >= since)) continue;
+    out.push(pick(r));
+  }
+  return out;
+}
+
+function markPrinted(ids) {
+  ids = (Array.isArray(ids) ? ids : []).map(String).slice(0, 20);
+  if (!ids.length) return { ok: true, marked: 0 };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Printing");
+    if (!sh || sh.getLastRow() < 2) return { ok: true, marked: 0 };
+    var first = Math.max(2, sh.getLastRow() - 199), now = new Date(), marked = 0;
+    var rows = sh.getRange(first, 1, sh.getLastRow() - first + 1, PRINT_HEADERS.length).getValues();
+    for (var i = 0; i < rows.length; i++) {
+      if (ids.indexOf(ticketId(rows[i])) > -1 && !String(rows[i][9] || "")) {
+        sh.getRange(first + i, 10).setValue(now);
+        marked++;
+      }
+    }
+    return { ok: true, marked: marked };
+  } finally { lock.releaseLock(); }
 }

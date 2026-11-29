@@ -126,6 +126,17 @@ Setup (once):
 If the staff page still says "waiting" after Twilio emails that the campaign
 is approved, set `SMS_FORCE_READY = true` in Code.gs and deploy again.
 
+## Order printer on the store laptop
+
+Every new order also goes into a **Printing** tab (only when `PRINT_KEY` is set).
+The Windows app in `printer/` (download page: alaminmarket.com/printer/) checks
+that tab every 15 seconds, prints new tickets kitchen-style (amount + item, cut,
+packing/bags, notes) and marks them printed. Setup: `printer/README.md`.
+
+- `PRINT_KEY` (line 32): a key only for the printer app. It can read new order
+  tickets and nothing else. Keep it different from the passcode. `""` = off.
+- Re-add it on line 32 every time you paste a new Code.gs (like the passcode and CALL_SECRET).
+
 ## Phone call reminders for new orders (Twilio)
 
 When an order comes in (website, WhatsApp, or text), the store landline rings and reads the order

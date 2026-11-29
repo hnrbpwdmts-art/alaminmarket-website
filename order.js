@@ -513,8 +513,9 @@
         else if (optionsFor(item, q, l.picks).length > 1) parts.push("no BBQ cut");
       } else parts.push(v);
     });
-    if (l.picks.Packing) parts.push(/^Other size/.test(l.picks.Packing) ? "custom packing (see note)" : l.picks.Packing);
-    return { item: item, desc: parts.join(", "), custom: l.custom || "" };
+    var cuts = parts.join(", "), pack = "";
+    if (l.picks.Packing) { pack = /^Other size/.test(l.picks.Packing) ? "custom packing (see note)" : l.picks.Packing; parts.push(pack); }
+    return { item: item, desc: parts.join(", "), custom: l.custom || "", cuts: cuts, packing: pack };
   }
   function lineUnit(l) { var it = findItem(l.id); return l.unit || it.unit; }
   function lineCost(l) {
@@ -1194,6 +1195,7 @@
       if (cost == null) allPriced = false; else total += cost;
       return {
         category: cat, item: t.item.name, choices: t.desc, special: t.custom,
+        cuts: l.id === "request" ? t.desc : t.cuts, packing: t.packing || "", request: l.id === "request",
         qty: l.qty, unit: lineUnit(l) === "lb" ? "lb" : "count",
         price: itemPrice(t.item, l.picks), priceUnit: priceUnit(t.item),
         estimate: cost != null ? Math.round(cost * 100) / 100 : ""

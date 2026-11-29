@@ -76,7 +76,8 @@ export async function onRequestPost({ request, env }) {
     itemCount: items.length,
     items: items.map((it) => ({
       category: str(it.category, 60), item: str(it.item, 100), choices: str(it.choices, 200),
-      special: str(it.special, 200), qty: Number(it.qty) || 0, unit: it.unit === "lb" ? "lb" : "count",
+      special: str(it.special, 200), cuts: str(it.cuts, 200), packing: str(it.packing, 60), request: !!it.request,
+      qty: Number(it.qty) || 0, unit: it.unit === "lb" ? "lb" : "count",
       price: typeof it.price === "number" ? it.price : "", priceUnit: str(it.priceUnit, 10),
       estimate: typeof it.estimate === "number" ? it.estimate : ""
     })),
