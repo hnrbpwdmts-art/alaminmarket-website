@@ -190,3 +190,14 @@
 .adm-walk-addbtn { min-height: 50px; justify-content: center; font-size: 1.05rem; }
 .adm-walk-empty { margin: 0; color: var(--muted); font-size: .92rem; }
 .adm-walk-empty[hidden] { display: none; }
+.adm-walk-result { border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: #fff8e6; border: 2px solid #c8a24a; }
+.adm-walk-result[hidden] { display: none; }
+.adm-walk-result.is-ok { background: #e3f0e6; border-color: var(--green); }
+.adm-walk-result.is-late { background: #fdeaea; border-color: var(--red); }
+.adm-walk-result-title { margin: 0; font-weight: 800; font-size: 1.1rem; }
+.adm-walk-result-help { margin: 0; font-size: .92rem; line-height: 1.4; }
+.adm-walk-result-help:empty { display: none; }
+.adm-walk-result-ticket { background: #fff; border-radius: 12px; padding: 10px 12px; font-size: .98rem; line-height: 1.45; }
+.adm-walk-result-ticket p { margin: 0 0 8px; }
+.adm-walk-result-ticket p:last-child { margin: 0; }
+.adm-walk-result-ticket b { font-size: 1.05rem; }
