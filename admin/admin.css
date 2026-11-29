@@ -161,3 +161,20 @@
 .adm-deal-hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .adm-deal-hist li { display: flex; flex-direction: column; gap: 2px; font-size: .9rem; padding: 8px 10px; background: var(--cream); border-radius: 10px; overflow-wrap: anywhere; }
 .adm-deal-hist-meta { font-size: .78rem; color: var(--muted); }
+/* Walk-in ticket */
+.adm-walk-open { border-color: #c8a24a; background: #fff8e6; color: #5a4310; }
+.adm-walk-open:hover { background: #fdf0d2; }
+.adm-walk-note { margin: -4px 0 0; font-size: .88rem; color: var(--muted); }
+.adm-walk-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.adm-walk .order-field { margin: 0; }
+.adm-walk input, .adm-walk select { width: 100%; border: 1px solid #cfc6b0; border-radius: 12px; padding: 10px 12px; font: 16px var(--sans); background: #fff; }
+.adm-walk-add { border: 1px solid var(--cream-2); border-radius: 14px; padding: 10px 12px 12px; margin: 0; display: flex; flex-direction: column; gap: 10px; background: #fff; }
+.adm-walk-add legend { font-weight: 700; padding: 0 6px; }
+.adm-walk-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.adm-walk-choices:empty { display: none; }
+.adm-walk-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.adm-walk-list li { display: flex; gap: 10px; align-items: flex-start; background: #eef6ef; border-radius: 12px; padding: 10px 12px; }
+.adm-walk-list li div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.adm-walk-list strong { display: block; }
+.adm-walk-list span { display: block; font-size: .9rem; color: var(--muted); }
+.adm-walk-list button { border: 0; background: #fff; border-radius: 10px; width: 36px; height: 36px; font-size: 1.1rem; cursor: pointer; flex: none; }

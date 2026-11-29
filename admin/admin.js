@@ -336,6 +336,154 @@
       dealLoad();
     }).catch(function () { deal.sending = false; dealMsg("Couldn't reach the order sheet. Check your internet and try again.", true); dealDraw(); });
   }
+  // ---------- Walk-in ticket: type and print only (not saved as an order) ----------
+  var walk = { items: [], sending: false };
+  var OWN = "__own";
+  function wItem(id) {
+    for (var c = 0; c < (M.categories || []).length; c++) {
+      var its = M.categories[c].items || [];
+      for (var i = 0; i < its.length; i++) if (its[i].id === id) return its[i];
+    }
+    return null;
+  }
+  function wCombos(item) {
+    var out = [];
+    (item.combos || []).forEach(function (block) {
+      var acc = [{}];
+      (item.choices || []).forEach(function (q) {
+        var next = [];
+        acc.forEach(function (a) { (block[q] || []).forEach(function (v) { var b = Object.assign({}, a); b[q] = v; next.push(b); }); });
+        acc = next;
+      });
+      out = out.concat(acc);
+    });
+    return out;
+  }
+  function wOptions(item, q, picked) {
+    var qs = item.choices || [], idx = qs.indexOf(q), vals = [];
+    wCombos(item).forEach(function (c) {
+      for (var i = 0; i < idx; i++) if (picked[qs[i]] && c[qs[i]] !== picked[qs[i]]) return;
+      if (vals.indexOf(c[q]) === -1) vals.push(c[q]);
+    });
+    return vals;
+  }
+  function wPacking(item, picks) {
+    var list = (item && item.packing) || M.packing || [];
+    var skip = (item && item.packingSkip) || {};
+    for (var q in skip) if (picks[q] === skip[q]) return list.slice(0, 1);
+    return list;
+  }
+  function wFill(sel, vals, keep) {
+    var prev = keep ? sel.value : "";
+    sel.textContent = "";
+    vals.forEach(function (v) { var o = el("option", null, v.label != null ? v.label : v); o.value = v.value != null ? v.value : v; sel.appendChild(o); });
+    if (prev && [].some.call(sel.options, function (o) { return o.value === prev; })) sel.value = prev;
+  }
+  function wItemList() {
+    var sel = $("adm-walk-item"); sel.textContent = "";
+    (M.categories || []).forEach(function (c) {
+      var g = document.createElement("optgroup"); g.label = c.name;
+      (c.items || []).forEach(function (it) { var o = el("option", null, it.name); o.value = it.id; g.appendChild(o); });
+      if (g.children.length) sel.appendChild(g);
+    });
+    var o = el("option", null, "✏️ Type an item…"); o.value = OWN; sel.appendChild(o);
+  }
+  function wPicks() {
+    var picks = {};
+    [].forEach.call($("adm-walk-choices").querySelectorAll("select"), function (s) { picks[s.getAttribute("data-q")] = s.value; });
+    return picks;
+  }
+  function wChoices(itemChanged) {
+    var id = $("adm-walk-item").value, item = id === OWN ? null : wItem(id);
+    $("adm-walk-own-wrap").hidden = id !== OWN;
+    if (itemChanged) {
+      $("adm-walk-unit").value = item && item.unit !== "lb" ? "count" : "lb";
+      $("adm-walk-qty").value = "1";
+      $("adm-walk-choices").textContent = "";
+    }
+    var box = $("adm-walk-choices"), picks = itemChanged ? {} : wPicks();
+    box.textContent = "";
+    var picked = {};
+    ((item && item.choices) || []).forEach(function (q) {
+      var opts = wOptions(item, q, picked);
+      if (opts.length < 2 && q === "BBQ cut") { picked[q] = opts[0]; return; }
+      var lab = el("label", "order-field", q), s = document.createElement("select");
+      s.setAttribute("data-q", q);
+      wFill(s, opts);
+      if (picks[q] && opts.indexOf(picks[q]) > -1) s.value = picks[q];
+      picked[q] = s.value;
+      s.addEventListener("change", function () { wChoices(false); });
+      lab.appendChild(s); box.appendChild(lab);
+    });
+    var packs = [{ label: "No packing note", value: "" }].concat(wPacking(item, picked));
+    wFill($("adm-walk-pack"), packs, !itemChanged);
+  }
+  function wDraw() {
+    var list = $("adm-walk-list"); list.textContent = "";
+    walk.items.forEach(function (it, i) {
+      var li = el("li"), d = el("div");
+      d.appendChild(el("strong", null, (it.unit === "lb" ? it.qty + " lb  " : it.qty + " x  ") + it.item));
+      if (it.cuts) d.appendChild(el("span", null, it.cuts));
+      if (it.packing) d.appendChild(el("span", null, it.packing));
+      if (it.special) d.appendChild(el("span", null, "Note: " + it.special));
+      var x = el("button", null, "✕"); x.type = "button"; x.setAttribute("aria-label", "Remove " + it.item);
+      x.addEventListener("click", function () { walk.items.splice(i, 1); wDraw(); });
+      li.appendChild(d); li.appendChild(x); list.appendChild(li);
+    });
+    $("adm-walk-print").disabled = walk.sending || !walk.items.length;
+    $("adm-walk-print").textContent = walk.sending ? "Sending…" : "🖨️ Print ticket" + (walk.items.length ? " (" + walk.items.length + " item" + (walk.items.length === 1 ? "" : "s") + ")" : "");
+  }
+  function wMsg(text, err) { var m = $("adm-walk-msg"); m.hidden = !text; m.textContent = text || ""; m.classList.toggle("is-err", !!err); }
+  function wAdd() {
+    var id = $("adm-walk-item").value, item = id === OWN ? null : wItem(id);
+    var name = item ? item.name : $("adm-walk-own").value.trim();
+    var qty = Number($("adm-walk-qty").value);
+    if (!name) { wMsg("Type the item name.", true); $("adm-walk-own").focus(); return; }
+    if (!(qty > 0)) { wMsg("Enter the amount.", true); $("adm-walk-qty").focus(); return; }
+    var own = $("adm-walk-cut").value.trim(), picks = wPicks();
+    var cuts = own || (item ? (item.choices || []).map(function (q) {
+      var v = picks[q]; if (q === "BBQ cut") return v === "Yes" ? "BBQ cut" : ""; return v || "";
+    }).filter(Boolean).join(", ") : "");
+    var pack = $("adm-walk-pack").value;
+    if (/^Other size/.test(pack)) pack = "";
+    walk.items.push({ item: name, qty: Math.round(qty * 100) / 100, unit: $("adm-walk-unit").value, cuts: cuts, packing: pack, special: $("adm-walk-special").value.trim() });
+    $("adm-walk-cut").value = ""; $("adm-walk-special").value = ""; $("adm-walk-own").value = "";
+    wMsg(""); wDraw();
+  }
+  function wPrint() {
+    if (!walk.items.length || walk.sending) return;
+    walk.sending = true; wDraw(); wMsg("");
+    api({ action: "quickPrint", order: { name: $("adm-walk-name").value.trim(), ready: $("adm-walk-ready").value, notes: $("adm-walk-notes").value.trim(), items: walk.items } })
+      .then(function (res) {
+        walk.sending = false;
+        if (!res || !res.ok) {
+          var e = res && res.error;
+          wMsg(e === "printing_off" ? "Printing is off: add PRINT_KEY to the order sheet script." :
+            e === "no_items" ? "Add at least one item." :
+            res && res.ok === undefined || e === "unknown_action" ? "Paste the newest Code.gs into the order sheet script and deploy a new version." :
+            "Couldn't send. Check your internet and try again.", true);
+          wDraw(); return;
+        }
+        if (res.orderNumber == null) { wMsg("Paste the newest Code.gs into the order sheet script and deploy a new version.", true); wDraw(); return; }
+        walk.items = []; $("adm-walk-name").value = ""; $("adm-walk-notes").value = ""; $("adm-walk-ready").selectedIndex = 0;
+        wDraw(); wMsg("✅ Sent to the printer (" + res.orderNumber + "). It prints in about 15 seconds.");
+      })
+      .catch(function () { walk.sending = false; wDraw(); wMsg("Couldn't reach the order sheet. Check your internet and try again.", true); });
+  }
+  function wOpen() {
+    $("adm-walk").hidden = false; $("adm-walk-bg").hidden = false; wMsg("");
+    if (!$("adm-walk-item").options.length) { wItemList(); wChoices(true); }
+    wDraw();
+  }
+  function wClose() { if (walk.sending) return; $("adm-walk").hidden = true; $("adm-walk-bg").hidden = true; }
+  $("adm-walk-open").addEventListener("click", wOpen);
+  $("adm-walk-close").addEventListener("click", wClose);
+  $("adm-walk-bg").addEventListener("click", wClose);
+  $("adm-walk-item").addEventListener("change", function () { wChoices(true); if ($("adm-walk-item").value === OWN) $("adm-walk-own").focus(); });
+  $("adm-walk-addbtn").addEventListener("click", wAdd);
+  $("adm-walk-print").addEventListener("click", wPrint);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("adm-walk").hidden) wClose(); });
+
   $("adm-deal-open").addEventListener("click", dealOpen);
   $("adm-deal-close").addEventListener("click", dealClose);
   $("adm-deal-bg").addEventListener("click", dealClose);

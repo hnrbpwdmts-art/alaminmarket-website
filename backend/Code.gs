@@ -225,6 +225,7 @@ function adminRequest(d) {
     if (d.action === "chatReply") return jsonReply(chatReply(d));
     if (d.action === "dealInfo") return jsonReply(dealInfo());
     if (d.action === "sendDeal") return jsonReply(sendDeal(d));
+    if (d.action === "quickPrint") return jsonReply(quickPrint(d.order || {}));
     return jsonReply({ ok: true });
   } catch (err) {
     return jsonReply({ ok: false, error: "server", detail: String(err).slice(0, 200) });
@@ -783,7 +784,7 @@ function queueTicket(ss, d, when, phone, itemsText) {
   var ticket = kitchenTicket(d, phone);
   var sh = sheet(ss, "Printing", PRINT_HEADERS);
   // Written as text so Sheets never turns a ticket line into a formula
-  sh.appendRow([when, String(d.orderNumber), d.channel || "Website", d.mode === "delivery" ? "Delivery" : "Pickup",
+  sh.appendRow([when, String(d.orderNumber), d.walkin ? "Website" : (d.channel || "Website"), d.mode === "delivery" ? "Delivery" : "Pickup",
     safe(d.day || d.date || ""), safe(d.time || ""), safe(String(d.name || "").slice(0, 80)), d.update ? "Yes" : "",
     /^[=+\-@]/.test(ticket) ? "'" + ticket : ticket, ""]);
 }
@@ -795,6 +796,7 @@ function queueTicket(ss, d, when, phone, itemsText) {
 function kitchenTicket(d, phone) {
   var msg = String(d.message || "").split("\n"), out = [];
   var pick = function (re) { return msg.filter(function (l) { return re.test(l); }); };
+  if (d.walkin) out.push("** WALK-IN (typed at the store) **");
   out.push("Name: " + String(d.name || "").slice(0, 80));
   if (phone) out.push("Phone: " + prettyPhone(phone));
   if (d.mode === "delivery" && d.address) out.push("Address: " + d.address);
@@ -900,4 +902,30 @@ function markPrinted(ids) {
     }
     return { ok: true, marked: marked };
   } finally { lock.releaseLock(); }
+}
+
+
+/* ---------------- Walk-in / quick tickets (staff page) ---------------- */
+// Type and print only: the ticket goes to the Printing tab for the printer
+// app. It is NOT saved as an order (no Orders/Items/Customers rows, no calls, no email).
+function quickPrint(o) {
+  if (!PRINT_KEY) return { ok: false, error: "printing_off" };
+  var items = (Array.isArray(o.items) ? o.items : []).slice(0, 40).map(function (it) {
+    return {
+      item: String(it.item || "").slice(0, 100), cuts: String(it.cuts || "").slice(0, 300),
+      packing: String(it.packing || "").slice(0, 80), special: String(it.special || "").slice(0, 300),
+      qty: Number(it.qty) || 0, unit: it.unit === "lb" ? "lb" : "count"
+    };
+  }).filter(function (it) { return it.item && it.qty > 0; });
+  if (!items.length) return { ok: false, error: "no_items" };
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), tz = ss.getSpreadsheetTimeZone() || "America/Los_Angeles", now = new Date();
+  var num = "W" + Utilities.formatDate(now, tz, "MMdd") + "-" + (Math.floor(Math.random() * 900) + 100);
+  var phone = cleanPhone(o.phone);
+  queueTicket(ss, {
+    orderNumber: num, walkin: true, mode: "pickup", channel: "Walk-in",
+    day: "Today, " + Utilities.formatDate(now, tz, "EEE MMM d"), time: String(o.ready || "Waiting now").slice(0, 40),
+    name: String(o.name || "").trim().slice(0, 80) || "Walk-in", notes: String(o.notes || "").slice(0, 600),
+    items: items, message: ""
+  }, now, phone.length === 12 ? phone : "", "");
+  return { ok: true, orderNumber: num };
 }
