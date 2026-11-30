@@ -340,6 +340,15 @@
   // Looks and works like the website's order page: tap a category, an item, its cuts.
   var OWN = "__own";
   var READY = ["Waiting now", "In 15 min", "In 30 min", "In 1 hour", "Later today"];
+  // Each category gets its own color so categories stand apart from items
+  var CAT_COLORS = {
+    chicken: ["#8F5300", "#FFF1D6"], turkey: ["#7A4A12", "#F8EBDD"], lamb: ["#0E6464", "#DDF2F1"],
+    beef: ["#9E2328", "#FBE3E3"], goat: ["#6B4423", "#F1E6DC"], veal: ["#62458A", "#ECE6F5"]
+  };
+  var CAT_SPARE = [["#1F5A8A", "#E2EDF7"], ["#7A3E6E", "#F5E4F0"], ["#3F5F1F", "#E8F1DD"]];
+  var OTHER_COLOR = ["#4A4A4A", "#EDEDED"];
+  function catColor(id, i) { return id === OWN ? OTHER_COLOR : CAT_COLORS[id] || CAT_SPARE[i % CAT_SPARE.length]; }
+  function tint(node, col) { node.style.setProperty("--cat", col[0]); node.style.setProperty("--cat-tint", col[1]); }
   var READY_LATER = ["Any time", "10 AM–12 PM", "12–3 PM", "3–6 PM", "6–8 PM"];
   var walk = { items: [], sending: false, cat: "", item: "", picks: {}, unit: "lb", qty: 1, pack: "", ready: READY[0], day: "today", date: "" };
   // Dates in store time (Los Angeles), as yyyy-mm-dd
@@ -408,14 +417,19 @@
   }
   function wRender() {
     var cats = $("adm-walk-cats"); cats.textContent = "";
-    (M.categories || []).forEach(function (c) {
+    (M.categories || []).forEach(function (c, i) {
       if (!(c.items || []).length) return;
-      cats.appendChild(chip(c.name, walk.cat === c.id, function () { walk.cat = c.id; wRender(); }, "order-cat"));
+      var b = chip(c.name, walk.cat === c.id, function () { walk.cat = c.id; wRender(); }, "order-cat");
+      tint(b, catColor(c.id, i)); cats.appendChild(b);
     });
-    cats.appendChild(chip("✏️ Other", walk.cat === OWN, function () { walk.cat = OWN; wPick(OWN); }, "order-cat"));
+    var ob = chip("✏️ Other", walk.cat === OWN, function () { walk.cat = OWN; wPick(OWN); }, "order-cat");
+    tint(ob, OTHER_COLOR); cats.appendChild(ob);
     var list = $("adm-walk-items"); list.textContent = "";
     var cat = (M.categories || []).filter(function (c) { return c.id === walk.cat; })[0];
     list.hidden = !cat;
+    var ci = (M.categories || []).indexOf(cat);
+    tint($("adm-walk-items"), catColor(walk.cat, ci < 0 ? 0 : ci));
+    tint($("adm-walk-card"), catColor(walk.cat, ci < 0 ? 0 : ci));
     if (cat) (cat.items || []).forEach(function (it) { list.appendChild(chip(it.name, walk.item === it.id, function () { wPick(it.id); })); });
     wCard();
     // ticket
