@@ -214,3 +214,12 @@
   .adm-top-actions { gap: 6px; }
   .adm-text-btn { padding: 7px 11px; font-size: .86rem; }
 }
+/* Walk-in: colored categories, items on a matching tinted panel */
+.adm-walk .adm-walk-cats .order-cat { background: var(--cat-tint, #fff); color: var(--cat, var(--green-dark)); border: 2px solid var(--cat, var(--green)); font-weight: 800; }
+.adm-walk .adm-walk-cats .order-cat[aria-selected="true"] { background: var(--cat, var(--green)); color: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.18); }
+.adm-walk #adm-walk-items { background: var(--cat-tint, transparent); border: 2px solid var(--cat, transparent); border-radius: 16px; padding: 10px; }
+.adm-walk #adm-walk-items[hidden] { display: none; }
+.adm-walk #adm-walk-items .order-opt { background: #fff; }
+.adm-walk #adm-walk-items .order-opt[aria-pressed="true"] { background: var(--cat, var(--green)); border-color: var(--cat, var(--green)); color: #fff; }
+.adm-walk .adm-walk-card { border-color: var(--cat, var(--green)); }
+.adm-walk .adm-walk-card-title { color: var(--cat, var(--green-dark)); }
