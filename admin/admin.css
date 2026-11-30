@@ -201,3 +201,5 @@
 .adm-walk-result-ticket p { margin: 0 0 8px; }
 .adm-walk-result-ticket p:last-child { margin: 0; }
 .adm-walk-result-ticket b { font-size: 1.05rem; }
+.adm-walk-date { margin-top: 8px !important; max-width: 260px; }
+.adm-walk-date[hidden] { display: none; }

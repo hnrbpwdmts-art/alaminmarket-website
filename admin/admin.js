@@ -340,7 +340,21 @@
   // Looks and works like the website's order page: tap a category, an item, its cuts.
   var OWN = "__own";
   var READY = ["Waiting now", "In 15 min", "In 30 min", "In 1 hour", "Later today"];
-  var walk = { items: [], sending: false, cat: "", item: "", picks: {}, unit: "lb", qty: 1, pack: "", ready: READY[0] };
+  var READY_LATER = ["Any time", "10 AM–12 PM", "12–3 PM", "3–6 PM", "6–8 PM"];
+  var walk = { items: [], sending: false, cat: "", item: "", picks: {}, unit: "lb", qty: 1, pack: "", ready: READY[0], day: "today", date: "" };
+  // Dates in store time (Los Angeles), as yyyy-mm-dd
+  function laDate(offsetDays) {
+    var d = new Date(Date.now() + (offsetDays || 0) * 86400000);
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  }
+  function walkDate() { return walk.day === "tomorrow" ? laDate(1) : walk.day === "pick" && walk.date ? walk.date : laDate(0); }
+  function walkDayLabel() {
+    var iso = walkDate(), p = iso.split("-");
+    var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2], 12));
+    var txt = d.toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }).replace(",", "");
+    return iso === laDate(0) ? "Today, " + txt : iso === laDate(1) ? "Tomorrow, " + txt : txt;
+  }
+  function readyList() { return walkDate() === laDate(0) ? READY : READY_LATER; }
   function wItem(id) {
     for (var c = 0; c < (M.categories || []).length; c++) {
       var its = M.categories[c].items || [];
@@ -417,8 +431,21 @@
       li.appendChild(d); li.appendChild(x); ul.appendChild(li);
     });
     $("adm-walk-empty").hidden = walk.items.length > 0;
+    var dy = $("adm-walk-day"); dy.textContent = "";
+    [["today", "Today"], ["tomorrow", "Tomorrow"], ["pick", "📅 Pick a date"]].forEach(function (o) {
+      dy.appendChild(chip(o[1], walk.day === o[0], function () {
+        walk.day = o[0];
+        if (o[0] === "pick" && !walk.date) walk.date = laDate(2);
+        if (readyList().indexOf(walk.ready) === -1) walk.ready = readyList()[0];
+        wRender();
+        if (o[0] === "pick") $("adm-walk-date").focus();
+      }));
+    });
+    $("adm-walk-date-wrap").hidden = walk.day !== "pick";
+    $("adm-walk-date").min = laDate(0); $("adm-walk-date").max = laDate(90);
+    if (walk.day === "pick") $("adm-walk-date").value = walk.date;
     var rd = $("adm-walk-ready"); rd.textContent = "";
-    READY.forEach(function (r) { rd.appendChild(chip(r, walk.ready === r, function () { walk.ready = r; wRender(); })); });
+    readyList().forEach(function (r) { rd.appendChild(chip(r, walk.ready === r, function () { walk.ready = r; wRender(); })); });
     $("adm-walk-print").disabled = walk.sending || !walk.items.length;
     $("adm-walk-print").textContent = walk.sending ? "Sending…" : "🖨️ Print ticket" + (walk.items.length ? " (" + walk.items.length + " item" + (walk.items.length === 1 ? "" : "s") + ")" : "");
   }
@@ -482,7 +509,7 @@
   function wPrint() {
     if (!walk.items.length || walk.sending) return;
     walk.sending = true; wRender(); wMsg("");
-    api({ action: "quickPrint", order: { name: $("adm-walk-name").value.trim(), ready: walk.ready, notes: $("adm-walk-notes").value.trim(), items: walk.items } })
+    api({ action: "quickPrint", order: { name: $("adm-walk-name").value.trim(), day: walkDayLabel(), ready: walk.ready, notes: $("adm-walk-notes").value.trim(), items: walk.items } })
       .then(function (res) {
         walk.sending = false;
         if (!res || !res.ok || res.orderNumber == null) {
@@ -493,9 +520,9 @@
             "Couldn't send. Check your internet and try again.", true);
           wRender(); return;
         }
-        wTrack({ id: res.id || "", num: res.orderNumber, name: $("adm-walk-name").value.trim(), ready: walk.ready,
+        wTrack({ id: res.id || "", num: res.orderNumber, name: $("adm-walk-name").value.trim(), day: walkDayLabel(), ready: walk.ready,
           notes: $("adm-walk-notes").value.trim(), items: walk.items.slice() });
-        walk.items = []; walk.ready = READY[0]; walk.item = ""; $("adm-walk-name").value = ""; $("adm-walk-notes").value = "";
+        walk.items = []; walk.ready = READY[0]; walk.day = "today"; walk.date = ""; walk.item = ""; $("adm-walk-name").value = ""; $("adm-walk-notes").value = "";
         wRender();
       })
       .catch(function () { walk.sending = false; wRender(); wMsg("Couldn't reach the order sheet. Check your internet and try again.", true); });
@@ -518,7 +545,7 @@
       state === "unknown" ? "It prints in about 15 seconds. (Paste the newest Code.gs to see when it has printed.)" :
       state === "printed" ? "" : "Usually takes 10–20 seconds.";
     var tk = $("adm-walk-result-ticket"); tk.textContent = "";
-    var head = [t.name || "Walk-in", t.ready].filter(Boolean).join(" · ");
+    var head = [t.name || "Walk-in", t.day, t.ready].filter(Boolean).join(" · ");
     tk.appendChild(el("p", null, head));
     t.items.forEach(function (it) {
       var p = el("p"); p.appendChild(el("b", null, (it.unit === "lb" ? it.qty + " lb " : it.qty + " x ") + it.item));
@@ -565,6 +592,14 @@
   $("adm-walk-plus").addEventListener("click", function () { wStep(1); });
   $("adm-walk-addbtn").addEventListener("click", wAdd);
   $("adm-walk-print").addEventListener("click", wPrint);
+  $("adm-walk-date").addEventListener("change", function () {
+    var v = $("adm-walk-date").value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+    if (v < laDate(0)) v = laDate(0);
+    walk.date = v;
+    if (readyList().indexOf(walk.ready) === -1) walk.ready = readyList()[0];
+    wRender();
+  });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("adm-walk").hidden) wClose(); });
   $("adm-deal-open").addEventListener("click", dealOpen);
   $("adm-deal-close").addEventListener("click", dealClose);
