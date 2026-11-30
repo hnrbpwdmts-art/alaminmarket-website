@@ -203,3 +203,14 @@
 .adm-walk-result-ticket b { font-size: 1.05rem; }
 .adm-walk-date { margin-top: 8px !important; max-width: 260px; }
 .adm-walk-date[hidden] { display: none; }
+/* Walk-in sheet on phones: nothing gets squeezed; categories wrap instead of hiding */
+.adm-walk > * { flex-shrink: 0; }
+.adm-walk .adm-walk-cats { flex-wrap: wrap; overflow: visible; gap: 8px; padding-bottom: 0; }
+.adm-walk .adm-walk-cats .order-cat { flex: 0 0 auto; }
+/* Narrow phones: keep the top bar from overlapping */
+.adm-top-inner { gap: 10px; }
+@media (max-width: 400px) {
+  .adm-brand span { display: none; }
+  .adm-top-actions { gap: 6px; }
+  .adm-text-btn { padding: 7px 11px; font-size: .86rem; }
+}
