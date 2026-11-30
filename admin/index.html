@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#1d4a34">
   <link rel="icon" href="../images/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
-  <link rel="stylesheet" href="../styles.css?v=20261128e">
-  <link rel="stylesheet" href="admin.css?v=20261128e">
+  <link rel="stylesheet" href="../styles.css?v=20261129a">
+  <link rel="stylesheet" href="admin.css?v=20261129a">
 </head>
 <body class="admin-body">
   <header class="adm-top">
@@ -130,6 +130,10 @@
     <ul class="adm-walk-list" id="adm-walk-list"></ul>
     <p class="adm-walk-empty" id="adm-walk-empty">No items yet. Pick an item above.</p>
     <label class="order-field">Customer name (optional)<input id="adm-walk-name" type="text" autocomplete="off" maxlength="80" placeholder="e.g. Ahmed"></label>
+    <div class="order-q"><p class="order-q-label">Day</p>
+      <div class="order-opts" id="adm-walk-day"></div>
+      <label class="order-field adm-walk-date" id="adm-walk-date-wrap" hidden>Pick the date<input id="adm-walk-date" type="date"></label>
+    </div>
     <div class="order-q"><p class="order-q-label">Ready</p><div class="order-opts" id="adm-walk-ready"></div></div>
     <label class="order-field">Notes for the whole ticket (optional)<textarea id="adm-walk-notes" rows="2" maxlength="600"></textarea></label>
     <button type="button" class="btn btn-primary adm-deal-send" id="adm-walk-print" disabled>🖨️ Print ticket</button>
@@ -144,8 +148,8 @@
 
   <div class="order-toast" id="adm-toast" role="status" aria-live="polite"></div>
 
-  <script src="../site-config.js?v=20261128e"></script>
-  <script src="../meat-menu.js?v=20261128e"></script>
-  <script src="admin.js?v=20261128e"></script>
+  <script src="../site-config.js?v=20261129a"></script>
+  <script src="../meat-menu.js?v=20261129a"></script>
+  <script src="admin.js?v=20261129a"></script>
 </body>
 </html>

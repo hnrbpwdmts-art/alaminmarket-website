@@ -924,7 +924,7 @@ function quickPrint(o) {
   var phone = cleanPhone(o.phone);
   queueTicket(ss, {
     orderNumber: num, walkin: true, mode: "pickup", channel: "Walk-in",
-    day: "Today, " + Utilities.formatDate(now, tz, "EEE MMM d"), time: String(o.ready || "Waiting now").slice(0, 40),
+    day: String(o.day || "").trim().slice(0, 40) || "Today, " + Utilities.formatDate(now, tz, "EEE MMM d"), time: String(o.ready || "Waiting now").slice(0, 40),
     name: String(o.name || "").trim().slice(0, 80) || "Walk-in", notes: String(o.notes || "").slice(0, 600),
     items: items, message: ""
   }, now, phone.length === 12 ? phone : "", "");
