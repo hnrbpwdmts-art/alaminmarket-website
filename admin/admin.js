@@ -339,6 +339,35 @@
   // ---------- Walk-in ticket: type and print only (not saved as an order) ----------
   // Looks and works like the website's order page: tap a category, an item, its cuts.
   var OWN = "__own";
+  // Staff-only menu tweaks for walk-in tickets (the customer website is unchanged):
+  // Ground Beef gets its own button, so Boneless Beef doesn't list ground options here.
+  var GROUND_BEEF = {
+    id: "staff-ground-beef", name: "Ground Beef", unit: "lb", priceUnit: "lb",
+    choices: ["Grind"], combos: [{ "Grind": ["Mota (thick)", "Regular", "Fine (ground 2 times)"] }]
+  };
+  var walkCatsCache = null;
+  function walkCats() {
+    if (walkCatsCache) return walkCatsCache;
+    walkCatsCache = (M.categories || []).map(function (c) {
+      if (c.id !== "beef") return c;
+      var items = [];
+      (c.items || []).forEach(function (it) {
+        if (it.id === "beef-boneless") {
+          var copy = Object.assign({}, it);
+          copy.combos = (it.combos || []).map(function (block) {
+            var b2 = Object.assign({}, block);
+            if (b2.Cut) b2.Cut = b2.Cut.filter(function (v) { return !/^Ground/i.test(v); });
+            return b2;
+          });
+          items.push(copy, GROUND_BEEF);
+        } else items.push(it);
+      });
+      if (!items.some(function (it) { return it.id === GROUND_BEEF.id; })) items.push(GROUND_BEEF);
+      return Object.assign({}, c, { items: items });
+    });
+    return walkCatsCache;
+  }
+
   var READY = ["Waiting now", "In 15 min", "In 30 min", "In 1 hour", "Later today"];
   // Each category gets its own color so categories stand apart from items
   var CAT_COLORS = {
@@ -365,8 +394,8 @@
   }
   function readyList() { return walkDate() === laDate(0) ? READY : READY_LATER; }
   function wItem(id) {
-    for (var c = 0; c < (M.categories || []).length; c++) {
-      var its = M.categories[c].items || [];
+    for (var c = 0; c < walkCats().length; c++) {
+      var its = walkCats()[c].items || [];
       for (var i = 0; i < its.length; i++) if (its[i].id === id) return its[i];
     }
     return null;
@@ -417,7 +446,7 @@
   }
   function wRender() {
     var cats = $("adm-walk-cats"); cats.textContent = "";
-    (M.categories || []).forEach(function (c, i) {
+    walkCats().forEach(function (c, i) {
       if (!(c.items || []).length) return;
       var b = chip(c.name, walk.cat === c.id, function () { walk.cat = c.id; wRender(); }, "order-cat");
       tint(b, catColor(c.id, i)); cats.appendChild(b);
@@ -425,9 +454,9 @@
     var ob = chip("✏️ Other", walk.cat === OWN, function () { walk.cat = OWN; wPick(OWN); }, "order-cat");
     tint(ob, OTHER_COLOR); cats.appendChild(ob);
     var list = $("adm-walk-items"); list.textContent = "";
-    var cat = (M.categories || []).filter(function (c) { return c.id === walk.cat; })[0];
+    var cat = walkCats().filter(function (c) { return c.id === walk.cat; })[0];
     list.hidden = !cat;
-    var ci = (M.categories || []).indexOf(cat);
+    var ci = walkCats().indexOf(cat);
     tint($("adm-walk-items"), catColor(walk.cat, ci < 0 ? 0 : ci));
     tint($("adm-walk-card"), catColor(walk.cat, ci < 0 ? 0 : ci));
     if (cat) (cat.items || []).forEach(function (it) { list.appendChild(chip(it.name, walk.item === it.id, function () { wPick(it.id); })); });
@@ -596,7 +625,7 @@
   $("adm-walk-result-ok").addEventListener("click", function () { clearTimeout(walk.timer); walk.last = null; wResult(); });
   function wOpen() {
     $("adm-walk").hidden = false; $("adm-walk-bg").hidden = false; wMsg("");
-    if (!walk.cat) walk.cat = ((M.categories || [])[0] || {}).id || "";
+    if (!walk.cat) walk.cat = (walkCats()[0] || {}).id || "";
     wRender();
   }
   function wClose() { if (walk.sending) return; $("adm-walk").hidden = true; $("adm-walk-bg").hidden = true; }
