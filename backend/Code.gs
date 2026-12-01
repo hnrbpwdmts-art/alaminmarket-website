@@ -785,8 +785,8 @@ function queueTicket(ss, d, when, phone, itemsText) {
   var ticket = kitchenTicket(d, phone);
   var sh = sheet(ss, "Printing", PRINT_HEADERS);
   // Written as text so Sheets never turns a ticket line into a formula
-  sh.appendRow([when, String(d.orderNumber), d.walkin ? "Website" : (d.channel || "Website"), d.mode === "delivery" ? "Delivery" : "Pickup",
-    safe(d.day || d.date || ""), safe(d.time || ""), safe(String(d.name || "").slice(0, 80)), d.update ? "Yes" : "",
+  sh.appendRow([when, safe(String(d.orderNumber)), d.walkin ? "Website" : (d.channel || "Website"), d.mode === "delivery" ? "Delivery" : "Pickup",
+    safe(d.day || d.date || ""), safe(d.time || ""), safe(d.ticketNo || String(d.name || "").slice(0, 80)), d.update ? "Yes" : "",
     /^[=+\-@]/.test(ticket) ? "'" + ticket : ticket, ""]);
 }
 
@@ -798,7 +798,7 @@ function kitchenTicket(d, phone) {
   var msg = String(d.message || "").split("\n"), out = [];
   var pick = function (re) { return msg.filter(function (l) { return re.test(l); }); };
   if (d.walkin) out.push("** WALK-IN (typed at the store) **");
-  out.push("Name: " + String(d.name || "").slice(0, 80));
+  if (!d.walkin) out.push("Name: " + String(d.name || "").slice(0, 80));
   if (phone) out.push("Phone: " + prettyPhone(phone));
   if (d.mode === "delivery" && d.address) out.push("Address: " + d.address);
   out = out.concat(pick(/^(Distance:|\*\*)/));
@@ -922,8 +922,10 @@ function quickPrint(o) {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), tz = ss.getSpreadsheetTimeZone() || "America/Los_Angeles", now = new Date();
   var num = "W" + Utilities.formatDate(now, tz, "MMdd") + "-" + (Math.floor(Math.random() * 900) + 100);
   var phone = cleanPhone(o.phone);
+  var who = String(o.name || "").trim().slice(0, 40);
   queueTicket(ss, {
-    orderNumber: num, walkin: true, mode: "pickup", channel: "Walk-in",
+    // The printer prints the "Order #" big at the top: for walk-ins that's the customer name
+    orderNumber: who ? who.toUpperCase() : "WALK-IN", ticketNo: num, walkin: true, mode: "pickup", channel: "Walk-in",
     day: String(o.day || "").trim().slice(0, 40) || "Today, " + Utilities.formatDate(now, tz, "EEE MMM d"), time: String(o.ready || "Waiting now").slice(0, 40),
     name: String(o.name || "").trim().slice(0, 80) || "Walk-in", notes: String(o.notes || "").slice(0, 600),
     items: items, message: ""
@@ -938,8 +940,8 @@ function ticketStatus(ids) {
   if (!sh || sh.getLastRow() < 2) return { ok: true, status: out };
   var first = Math.max(2, sh.getLastRow() - 199);
   var rows = sh.getRange(first, 1, sh.getLastRow() - first + 1, PRINT_HEADERS.length).getValues();
-  rows.forEach(function (r) {   // matched by ticket number (W1128-123)
-    var id = String(r[1]);
+  rows.forEach(function (r) {   // matched by ticket number (W1128-123): Order # column, or Name column for walk-ins
+    var id = ids.indexOf(String(r[6])) > -1 ? String(r[6]) : String(r[1]);
     if (ids.indexOf(id) > -1) out[id] = r[9] instanceof Date ? r[9].toISOString() : (String(r[9] || "") ? "yes" : "");
   });
   return { ok: true, status: out };
