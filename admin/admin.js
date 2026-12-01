@@ -545,15 +545,16 @@
   var LATE_MS = 75000;
   function wResult(state) {
     var t = walk.last, box = $("adm-walk-result");
+    var label = t && t.name ? t.name : t && t.num;
     if (!t) { box.hidden = true; return; }
     box.hidden = false;
     box.classList.toggle("is-ok", state === "printed");
     box.classList.toggle("is-late", state === "late");
     $("adm-walk-result-title").textContent =
-      state === "printed" ? "✅ Printed: " + t.num :
-      state === "late" ? "⚠️ Not printed yet: " + t.num :
-      state === "unknown" ? "✅ Sent to the printer: " + t.num :
-      "⏳ Waiting for the printer… " + t.num;
+      state === "printed" ? "✅ Printed: " + label :
+      state === "late" ? "⚠️ Not printed yet: " + label :
+      state === "unknown" ? "✅ Sent to the printer: " + label :
+      "⏳ Waiting for the printer… " + label;
     $("adm-walk-result-help").textContent =
       state === "late" ? "The printer may be off, out of paper, or too far from the laptop (check the icon near the laptop's clock). It will print by itself once the printer is back. Meanwhile, here is the ticket to write down:" :
       state === "unknown" ? "It prints in about 15 seconds. (Paste the newest Code.gs to see when it has printed.)" :
