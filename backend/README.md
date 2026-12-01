@@ -137,6 +137,21 @@ packing/bags, notes) and marks them printed. Setup: `printer/README.md`.
   tickets and nothing else. Keep it different from the passcode. `""` = off.
 - Re-add it on line 32 every time you paste a new Code.gs (like the passcode and CALL_SECRET).
 
+## Automatic updates (one-time setup)
+
+After this, the script updates itself every hour from `backend/Code.gs` on GitHub
+(same web address, new version) and emails NOTIFY_EMAIL when it does. The passcode,
+CALL_SECRET and PRINT_KEY are saved inside the script, so they're never re-typed.
+
+1. Turn on the Apps Script API: https://script.google.com/home/usersettings → Google Apps Script API → On.
+2. In the order sheet's Apps Script: Project Settings (gear) → tick "Show appsscript.json manifest file in editor".
+   Back in Editor, open `appsscript.json`, replace everything with `backend/appsscript.json`, Save.
+3. Paste the newest `Code.gs`, put the passcode / CALL_SECRET / PRINT_KEY on their lines, Save.
+4. Pick `setupAutoUpdate` in the function list → Run → allow access. The log says what was saved.
+
+Stop it any time: run `stopAutoUpdate`. Status: Project Settings → Script properties
+(LAST_UPDATE, LAST_UPDATE_ERROR).
+
 ## Walk-in tickets (staff page)
 
 "🖨️ Print a walk-in ticket" on the staff page: pick items and cuts (or type
