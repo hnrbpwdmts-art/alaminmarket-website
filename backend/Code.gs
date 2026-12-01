@@ -30,6 +30,20 @@ var CALL_URL = "https://alaminmarket.com/api/call-order";
 // Make up a key (at least 8 letters/numbers, different from the passcode),
 // put it here, and type the same key into the printer app once. "" = printing off.
 var PRINT_KEY = "";
+
+// Automatic updates (see backend/README.md, "Automatic updates"): the three secret
+// values above are saved inside the script by setupAutoUpdate(), so they can stay ""
+// here and every update keeps them.
+(function () {
+  try {
+    var saved = PropertiesService.getScriptProperties();
+    ADMIN_PASSCODE = ADMIN_PASSCODE || saved.getProperty("ADMIN_PASSCODE") || "";
+    CALL_SECRET = CALL_SECRET || saved.getProperty("CALL_SECRET") || "";
+    PRINT_KEY = PRINT_KEY || saved.getProperty("PRINT_KEY") || "";
+  } catch (e) { /* properties unavailable: use the lines above */ }
+})();
+var UPDATE_URL = "https://raw.githubusercontent.com/hnrbpwdmts-art/alaminmarket-website/main/backend/Code.gs";
+var WEBAPP_ID = "AKfycby6T80ltjKTV6QB8qJdACKgMUqqd8JmxJ3Dn1SM1lIZ0UjAnUIwPqDmZDysoaJ-v14r"; // the order sheet's web address (don't change)
 var SMS_URL = "https://alaminmarket.com/api/sms";        // texts (deals, welcome, replies) go through here
 var SMS_FORCE_READY = false;     // texting turns on by itself when Twilio approves the campaign; set true only if the staff page still says "waiting" after approval
 var DEAL_HOURS = [9, 20];        // deals only go out between 9 AM and 8 PM (store time)
@@ -945,4 +959,93 @@ function ticketStatus(ids) {
     if (ids.indexOf(id) > -1) out[id] = r[9] instanceof Date ? r[9].toISOString() : (String(r[9] || "") ? "yes" : "");
   });
   return { ok: true, status: out };
+}
+
+
+/* ---------------- Automatic updates ---------------- */
+/* Once: put your passcode, CALL_SECRET and PRINT_KEY on their lines at the top,
+   then pick setupAutoUpdate in the function list and press Run (allow access).
+   It saves the three values inside the script, checks for updates every hour,
+   and installs the newest Code.gs from the website's GitHub on the same web address.
+   You get an email each time it updates. Steps with photos: backend/README.md. */
+
+function setupAutoUpdate() {
+  var saved = PropertiesService.getScriptProperties();
+  var keep = { ADMIN_PASSCODE: ADMIN_PASSCODE, CALL_SECRET: CALL_SECRET, PRINT_KEY: PRINT_KEY };
+  Object.keys(keep).forEach(function (k) { if (keep[k]) saved.setProperty(k, keep[k]); });
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === "autoUpdate") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("autoUpdate").timeBased().everyHours(1).create();
+  var res = autoUpdate(true);
+  var msg = "Automatic updates are ON (checks every hour).\n" +
+    "Saved: passcode " + (saved.getProperty("ADMIN_PASSCODE") ? "yes" : "NO") +
+    ", CALL_SECRET " + (saved.getProperty("CALL_SECRET") ? "yes" : "no") +
+    ", PRINT_KEY " + (saved.getProperty("PRINT_KEY") ? "yes" : "no") + ".\n" + res;
+  Logger.log(msg);
+  return msg;
+}
+
+function stopAutoUpdate() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === "autoUpdate") ScriptApp.deleteTrigger(t);
+  });
+  Logger.log("Automatic updates are OFF.");
+}
+
+function autoUpdate(fromSetup) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return "Another update is running.";
+  var props = PropertiesService.getScriptProperties();
+  try {
+    var got = UrlFetchApp.fetch(UPDATE_URL + "?t=" + Date.now(), { muteHttpExceptions: true });
+    if (got.getResponseCode() !== 200) throw new Error("Couldn't download the update (" + got.getResponseCode() + ")");
+    var code = got.getContentText();
+    // Safety checks: must look like a complete order sheet script that can still update itself
+    if (code.length < 20000 || code.indexOf("function doPost(") < 0 || code.indexOf("function autoUpdate(") < 0 ||
+        code.indexOf("function setupAutoUpdate(") < 0) throw new Error("The downloaded file doesn't look complete; not installed.");
+
+    var api = "https://script.googleapis.com/v1/projects/" + ScriptApp.getScriptId();
+    var auth = { Authorization: "Bearer " + ScriptApp.getOAuthToken() };
+    var call = function (method, path, body) {
+      var r = UrlFetchApp.fetch(api + path, { method: method, headers: auth, contentType: "application/json",
+        payload: body ? JSON.stringify(body) : undefined, muteHttpExceptions: true });
+      if (r.getResponseCode() >= 300) throw new Error(method + " " + path + ": " + r.getResponseCode() + " " + r.getContentText().slice(0, 300));
+      return JSON.parse(r.getContentText() || "{}");
+    };
+
+    var content = call("get", "/content");
+    var files = content.files || [];
+    var main = files.filter(function (f) { return f.type === "SERVER_JS" && f.source.indexOf("function doPost(") > -1; })[0];
+    if (!main) throw new Error("Couldn't find the main script file.");
+    if (main.source === code) { props.setProperty("LAST_CHECK", new Date().toISOString()); return "Already up to date."; }
+
+    main.source = code;
+    call("put", "/content", { files: files });
+    var ver = call("post", "/versions", { description: "Auto update " + new Date().toISOString().slice(0, 16) });
+    call("put", "/deployments/" + WEBAPP_ID, { deploymentConfig: {
+      scriptId: ScriptApp.getScriptId(), versionNumber: ver.versionNumber, manifestFileName: "appsscript",
+      description: "Auto update (version " + ver.versionNumber + ")" } });
+
+    props.setProperty("LAST_UPDATE", new Date().toISOString() + " v" + ver.versionNumber);
+    props.deleteProperty("UPDATE_ERROR_MAILED");
+    var done = "Updated the order sheet script to version " + ver.versionNumber + ".";
+    if (NOTIFY_EMAIL) MailApp.sendEmail(NOTIFY_EMAIL, "Order sheet script updated", done +
+      "\n\nThis happened automatically. Nothing to do; website orders keep working on the same address.");
+    return done;
+  } catch (err) {
+    var why = String(err && err.message || err).slice(0, 500);
+    props.setProperty("LAST_UPDATE_ERROR", new Date().toISOString() + " " + why);
+    // Email about a failure at most once a day, so it doesn't fill the inbox
+    var last = Number(props.getProperty("UPDATE_ERROR_MAILED") || 0);
+    if (NOTIFY_EMAIL && Date.now() - last > 86400000) {
+      props.setProperty("UPDATE_ERROR_MAILED", String(Date.now()));
+      MailApp.sendEmail(NOTIFY_EMAIL, "Order sheet script: automatic update didn't work",
+        "The order sheet script couldn't update itself. Website orders still work on the current version.\n\nReason: " + why);
+    }
+    if (fromSetup === true) return "Update didn't work yet: " + why;
+    return "Update didn't work: " + why;
+  } finally {
+    lock.releaseLock();
+  }
 }
