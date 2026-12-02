@@ -345,18 +345,36 @@
     id: "staff-ground-beef", name: "Ground Beef", unit: "lb", priceUnit: "lb",
     choices: ["Grind"], combos: [{ "Grind": ["Mota (thick)", "Regular", "Fine (ground 2 times)"] }]
   };
+  // Any "Ground …" choice on walk-in tickets becomes the same three grinds
+  var GRINDS = ["Ground – Mota (thick)", "Ground – Regular", "Ground – Fine (ground 2 times)"];
+  function walkGrinds(it) {
+    var copy = Object.assign({}, it);
+    copy.combos = (it.combos || []).map(function (block) {
+      var b2 = {};
+      Object.keys(block).forEach(function (q) {
+        var out = [], added = false;
+        (block[q] || []).forEach(function (v) {
+          if (/^Ground\b/i.test(v) && !/^Ground –/.test(v)) { if (!added) { out = out.concat(GRINDS); added = true; } }
+          else out.push(v);
+        });
+        b2[q] = out;
+      });
+      return b2;
+    });
+    return copy;
+  }
   var walkCatsCache = null;
   function walkCats() {
     if (walkCatsCache) return walkCatsCache;
     walkCatsCache = (M.categories || []).map(function (c) {
-      if (c.id !== "beef") return c;
+      if (c.id !== "beef") return Object.assign({}, c, { items: (c.items || []).map(walkGrinds) });
       var items = [];
-      (c.items || []).forEach(function (it) {
+      (c.items || []).map(walkGrinds).forEach(function (it) {
         if (it.id === "beef-boneless") {
           var copy = Object.assign({}, it);
           copy.combos = (it.combos || []).map(function (block) {
             var b2 = Object.assign({}, block);
-            if (b2.Cut) b2.Cut = b2.Cut.filter(function (v) { return !/^Ground/i.test(v); });
+            if (b2.Cut) b2.Cut = b2.Cut.filter(function (v) { return !/^Ground/i.test(v); });   // Ground Beef has its own button
             return b2;
           });
           items.push(copy, GROUND_BEEF);
@@ -423,6 +441,11 @@
   }
   function wPacking(item, picks) {
     var list = (item && item.packing) || M.packing || [];
+    // Staff can split into bags as small as ½ lb
+    if (!(item && item.packing) && list.indexOf("½ lb packs") === -1) {
+      var at = list.indexOf("1 lb packs");
+      list = at < 0 ? list.concat(["½ lb packs"]) : list.slice(0, at).concat(["½ lb packs"], list.slice(at));
+    }
     var skip = (item && item.packingSkip) || {};
     for (var q in skip) if (picks[q] === skip[q]) return list.slice(0, 1);
     return list.filter(function (v) { return !/^Other size/.test(v); });
@@ -434,12 +457,18 @@
     return b;
   }
   function fmtAmt(q, unit) { var n = String(Math.round(q * 100) / 100); return unit === "lb" ? n + " lb" : n; }
+  // Staff defaults: whole chickens and leg quarters start without skin (With skin is one tap away)
+  var SKINLESS_FIRST = { "whole-chicken": 1, "whole-chicken-hand": 1, "leg-quarter": 1 };
+  function wDefault(item, q, opts) {
+    if (q === "Skin" && item && SKINLESS_FIRST[item.id] && opts.indexOf("Without skin") > -1) return "Without skin";
+    return opts[0];
+  }
   function wQuestions(item) {
     // Picks still valid for the current answers, first option picked by default
     var picked = {};
     ((item && item.choices) || []).forEach(function (q) {
       var opts = wOptions(item, q, picked);
-      picked[q] = opts.indexOf(walk.picks[q]) > -1 ? walk.picks[q] : opts[0];
+      picked[q] = opts.indexOf(walk.picks[q]) > -1 ? walk.picks[q] : wDefault(item, q, opts);
     });
     walk.picks = picked;
     return picked;
