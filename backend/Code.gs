@@ -800,7 +800,7 @@ function queueTicket(ss, d, when, phone, itemsText) {
   var sh = sheet(ss, "Printing", PRINT_HEADERS);
   // Written as text so Sheets never turns a ticket line into a formula
   sh.appendRow([when, safe(String(d.orderNumber)), d.walkin ? "Website" : (d.channel || "Website"), d.mode === "delivery" ? "Delivery" : "Pickup",
-    safe(d.day || d.date || ""), safe(d.time || ""), safe(d.ticketNo || String(d.name || "").slice(0, 80)), d.update ? "Yes" : "",
+    asText(safe(d.day || d.date || "")), asText(safe(d.time || "")), safe(d.ticketNo || String(d.name || "").slice(0, 80)), d.update ? "Yes" : "",
     /^[=+\-@]/.test(ticket) ? "'" + ticket : ticket, ""]);
 }
 
@@ -850,6 +850,14 @@ function packText(pack, qty, lb) {
   return pack;
 }
 
+// Sheets turns text like "Fri Dec 4" or "3 PM" into dates; a leading ' keeps it as typed
+function asText(v) { v = String(v || ""); return v && v.charAt(0) !== "'" ? "'" + v : v; }
+// Reading back: show a date cell short ("Fri Dec 4"), never the long date-time
+function cellText(v, fmt) {
+  if (v instanceof Date) return Utilities.formatDate(v, SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || "America/Los_Angeles", fmt);
+  return String(v).replace(/^'/, "");
+}
+
 function printerRequest(d) {
   if (!PRINT_KEY || PRINT_KEY.length < 8) return jsonReply({ ok: false, error: "not_set" });
   var cache = CacheService.getScriptCache();
@@ -883,8 +891,8 @@ function printTickets(newest, max) {
   var rows = sh.getRange(first, 1, sh.getLastRow() - first + 1, PRINT_HEADERS.length).getValues();
   var since = Date.now() - 24 * 3600000, out = [];
   var pick = function (r) {
-    return { id: ticketId(r), num: String(r[1]), channel: String(r[2]), mode: String(r[3]), day: String(r[4]),
-      time: String(r[5]), name: String(r[6]), update: r[7] === "Yes", ticket: String(r[8]).replace(/^'/, ""),
+    return { id: ticketId(r), num: String(r[1]), channel: String(r[2]), mode: String(r[3]), day: cellText(r[4], "EEE MMM d"),
+      time: cellText(r[5], "h:mm a"), name: String(r[6]), update: r[7] === "Yes", ticket: String(r[8]).replace(/^'/, ""),
       sentAt: r[0] instanceof Date ? r[0].toISOString() : String(r[0]) };
   };
   if (newest) {
