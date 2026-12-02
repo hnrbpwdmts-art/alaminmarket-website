@@ -397,7 +397,19 @@
   function catColor(id, i) { return id === OWN ? OTHER_COLOR : CAT_COLORS[id] || CAT_SPARE[i % CAT_SPARE.length]; }
   function tint(node, col) { node.style.setProperty("--cat", col[0]); node.style.setProperty("--cat-tint", col[1]); }
   var READY_LATER = ["Any time", "10 AM–12 PM", "12–3 PM", "3–6 PM", "6–8 PM"];
-  var walk = { items: [], sending: false, cat: "", item: "", picks: {}, unit: "lb", qty: 1, pack: "", ready: READY[0], day: "today", date: "" };
+  var walk = { items: [], sending: false, cat: "", item: "", picks: {}, unit: "lb", qty: 1, pack: "", ready: READY[0], day: "today", date: "", bags: 0 };
+  var SPLIT = "__split";
+  // "3 lb in 2 bags" -> "2 bags (about 1.5 lb each)"
+  function bagsText() {
+    var n = walk.bags, txt = n + " bags";
+    if (walk.unit === "lb" && walk.qty > 0) {
+      var each = Math.round(walk.qty / n * 10) / 10;
+      txt += " (about " + String(each) + " lb each)";
+    } else if (walk.qty > 0 && walk.qty % n === 0) {
+      txt += " (" + walk.qty / n + " each)";
+    }
+    return txt;
+  }
   // Dates in store time (Los Angeles), as yyyy-mm-dd
   function laDate(offsetDays) {
     var d = new Date(Date.now() + (offsetDays || 0) * 86400000);
@@ -523,7 +535,7 @@
   }
   function wPick(id) {
     var item = id === OWN ? null : wItem(id);
-    walk.item = id; walk.picks = {}; walk.pack = "";
+    walk.item = id; walk.picks = {}; walk.pack = ""; walk.bags = 0;
     walk.unit = item && item.unit !== "lb" ? "count" : "lb";
     walk.qty = 1;
     $("adm-walk-cut").value = ""; $("adm-walk-special").value = ""; $("adm-walk-own").value = "";
@@ -554,10 +566,16 @@
     });
     $("adm-walk-qty").textContent = fmtAmt(walk.qty, walk.unit);
     var packs = wPacking(item, picked), pk = $("adm-walk-pack"); pk.textContent = "";
-    if (walk.pack && packs.indexOf(walk.pack) === -1) walk.pack = "";
+    if (walk.pack && walk.pack !== SPLIT && packs.indexOf(walk.pack) === -1) walk.pack = "";
     $("adm-walk-pack-q").hidden = !packs.length;
     pk.appendChild(chip("No packing note", !walk.pack, function () { walk.pack = ""; wRender(); }));
     packs.forEach(function (v) { pk.appendChild(chip(v, walk.pack === v, function () { walk.pack = v; wRender(); })); });
+    pk.appendChild(chip("Split into bags", walk.pack === SPLIT, function () { walk.pack = SPLIT; if (!walk.bags) walk.bags = 2; wRender(); }));
+    $("adm-walk-bags").hidden = walk.pack !== SPLIT;
+    if (walk.pack === SPLIT) {
+      $("adm-walk-bags-val").textContent = walk.bags + " bags";
+      $("adm-walk-bags-each").textContent = walk.unit === "lb" ? "≈ " + (Math.round(walk.qty / walk.bags * 10) / 10) + " lb each" : "";
+    }
   }
   function wStep(dir) {
     var step = walk.unit === "lb" ? 0.5 : 1, min = walk.unit === "lb" ? 0.5 : 1;
@@ -573,7 +591,7 @@
     var cuts = own || (item ? (item.choices || []).map(function (q) {
       var v = picks[q]; if (q === "BBQ cut") return v === "Yes" ? "BBQ cut" : ""; return v || "";
     }).filter(Boolean).join(", ") : "");
-    walk.items.push({ item: name, qty: walk.qty, unit: walk.unit, cuts: cuts, packing: walk.pack, special: $("adm-walk-special").value.trim() });
+    walk.items.push({ item: name, qty: walk.qty, unit: walk.unit, cuts: cuts, packing: walk.pack === SPLIT ? bagsText() : walk.pack, special: $("adm-walk-special").value.trim() });
     walk.item = ""; if (walk.cat === OWN) walk.cat = "";
     wMsg(""); wRender();
     toast("Added: " + name);
@@ -662,6 +680,8 @@
   $("adm-walk-close").addEventListener("click", wClose);
   $("adm-walk-bg").addEventListener("click", wClose);
   $("adm-walk-minus").addEventListener("click", function () { wStep(-1); });
+  $("adm-walk-bags-minus").addEventListener("click", function () { walk.bags = Math.max(2, walk.bags - 1); wRender(); });
+  $("adm-walk-bags-plus").addEventListener("click", function () { walk.bags = Math.min(30, walk.bags + 1); wRender(); });
   $("adm-walk-plus").addEventListener("click", function () { wStep(1); });
   $("adm-walk-addbtn").addEventListener("click", wAdd);
   $("adm-walk-print").addEventListener("click", wPrint);

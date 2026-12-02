@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#1d4a34">
   <link rel="icon" href="../images/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
-  <link rel="stylesheet" href="../styles.css?v=20261201a">
-  <link rel="stylesheet" href="admin.css?v=20261201a">
+  <link rel="stylesheet" href="../styles.css?v=20261201b">
+  <link rel="stylesheet" href="admin.css?v=20261201b">
 </head>
 <body class="admin-body">
   <header class="adm-top">
@@ -122,7 +122,13 @@
           <div class="order-stepper"><button type="button" class="order-step-btn" id="adm-walk-minus" aria-label="Less">−</button><span class="order-step-val" id="adm-walk-qty" aria-live="polite"></span><button type="button" class="order-step-btn" id="adm-walk-plus" aria-label="More">+</button></div>
         </div>
       </div>
-      <div class="order-q" id="adm-walk-pack-q"><p class="order-q-label">Packing</p><div class="order-opts" id="adm-walk-pack"></div></div>
+      <div class="order-q" id="adm-walk-pack-q"><p class="order-q-label">Packing</p><div class="order-opts" id="adm-walk-pack"></div>
+        <div class="adm-walk-bags" id="adm-walk-bags" hidden>
+          <span class="adm-walk-bags-label">How many bags?</span>
+          <div class="order-stepper"><button type="button" class="order-step-btn" id="adm-walk-bags-minus" aria-label="Fewer bags">−</button><span class="order-step-val" id="adm-walk-bags-val" aria-live="polite"></span><button type="button" class="order-step-btn" id="adm-walk-bags-plus" aria-label="More bags">+</button></div>
+          <span class="adm-walk-bags-each" id="adm-walk-bags-each"></span>
+        </div>
+      </div>
       <label class="order-field">Note for this item (optional)<input id="adm-walk-special" type="text" maxlength="300" placeholder="e.g. Clean well"></label>
       <button type="button" class="btn btn-primary adm-walk-addbtn" id="adm-walk-addbtn">+ Add to ticket</button>
     </div>
@@ -148,8 +154,8 @@
 
   <div class="order-toast" id="adm-toast" role="status" aria-live="polite"></div>
 
-  <script src="../site-config.js?v=20261201a"></script>
-  <script src="../meat-menu.js?v=20261201a"></script>
-  <script src="admin.js?v=20261201a"></script>
+  <script src="../site-config.js?v=20261201b"></script>
+  <script src="../meat-menu.js?v=20261201b"></script>
+  <script src="admin.js?v=20261201b"></script>
 </body>
 </html>
