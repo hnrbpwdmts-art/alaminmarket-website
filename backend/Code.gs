@@ -844,8 +844,8 @@ function prettyPhone(p) {
 }
 // "1 lb packs" for 5 lb -> "1 lb packs = 5 bags"
 function packText(pack, qty, lb) {
-  var m = /^(\d+(?:\.\d+)?) lb packs$/i.exec(pack);
-  if (lb && m && qty > 0) { var n = Math.ceil(qty / Number(m[1]) - 0.001); return pack + " = " + n + (n === 1 ? " bag" : " bags"); }
+  var m = /^(\d+(?:\.\d+)?|½) lb packs$/i.exec(pack);
+  if (lb && m && qty > 0) { var size = m[1] === "½" ? 0.5 : Number(m[1]); var n = Math.ceil(qty / size - 0.001); return pack + " = " + n + (n === 1 ? " bag" : " bags"); }
   if (/^All in one bag$/i.test(pack)) return "1 bag (all together)";
   return pack;
 }
