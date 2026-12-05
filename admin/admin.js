@@ -245,7 +245,7 @@
   }
 
   // ---------- send a deal by text ----------
-  var deal = { info: null, sending: false };
+  var deal = { info: null, sending: false, photo: null };   // photo: { id, url, kb } once uploaded; { busy: true } while uploading
   var PHONE_KEY = "alamin-admin-dealphone";
   function dealBody(t) {   // same rules as Code.gs: store name first, opt-out help last
     t = String(t || "").replace(/\s+$/, "");
@@ -269,8 +269,18 @@
   function dealDraw() {
     var info = deal.info, text = $("adm-deal-text").value, body = dealBody(text);
     $("adm-deal-preview").textContent = body || "(type your deal above)";
+    var ph = deal.photo, hasPhoto = !!(ph && ph.id);
+    $("adm-deal-preview-img").hidden = !hasPhoto;
+    if (hasPhoto) $("adm-deal-preview-img").src = ph.url;
+    $("adm-deal-photo-prev").hidden = !ph;
+    $("adm-deal-photo-btn").hidden = !!ph;
+    if (ph) {
+      $("adm-deal-photo-img").src = ph.url || "";
+      $("adm-deal-photo-info").textContent = ph.busy ? "Getting the photo ready…" : "✅ Photo ready (" + ph.kb + " KB). Sends as a picture message.";
+    }
     var seg = body ? segments(body) : 0;
-    $("adm-deal-count").textContent = body ? body.length + " characters" + (seg > 1 ? " · sends as " + seg + " texts per customer (costs " + seg + "×)" : " · 1 text per customer") : "";
+    $("adm-deal-count").textContent = !body ? "" : hasPhoto ? body.length + " characters · 1 picture message (MMS) per customer" :
+      body.length + " characters" + (seg > 1 ? " · sends as " + seg + " texts per customer (costs " + seg + "×)" : " · 1 text per customer");
     var ready = info && info.ready, n = info ? info.count : 0;
     var st = $("adm-deal-status");
     if (!info) st.textContent = "Checking…";
@@ -279,8 +289,9 @@
     st.classList.toggle("is-ready", !!ready);
     var send = $("adm-deal-send");
     send.textContent = n ? "Send to " + n + " customer" + (n === 1 ? "" : "s") : "Send to everyone";
-    send.disabled = deal.sending || !ready || !n || text.trim().length < 5 || (info && info.quiet);
-    $("adm-deal-test").disabled = deal.sending || !ready || text.trim().length < 5;
+    var photoBusy = !!(deal.photo && deal.photo.busy);
+    send.disabled = deal.sending || photoBusy || !ready || !n || text.trim().length < 5 || (info && info.quiet);
+    $("adm-deal-test").disabled = deal.sending || photoBusy || !ready || text.trim().length < 5;
     var hist = $("adm-deal-hist"); hist.textContent = "";
     (info && info.history || []).forEach(function (h) {
       var li = el("li");
@@ -344,23 +355,62 @@
   }
   $("adm-addsub-btn").addEventListener("click", addsubSave);
   addsubDraw();
+  // Deal photo: shrink to a small JPEG (fast to send, under carrier limits), then upload once
+  function shrinkPhoto(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var max = 1000, w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
+        var c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k);
+        var g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        var q = 0.82, out = c.toDataURL("image/jpeg", q);
+        while (out.length > 520000 && q > 0.4) { q -= 0.1; out = c.toDataURL("image/jpeg", q); }
+        resolve(out);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("bad_image")); };
+      img.src = url;
+    });
+  }
+  function dealPhotoPicked() {
+    var f = $("adm-deal-file").files && $("adm-deal-file").files[0];
+    $("adm-deal-file").value = "";
+    if (!f) return;
+    if (!/^image\//.test(f.type)) { dealMsg("Pick a photo (JPG or PNG).", true); return; }
+    deal.photo = { busy: true, url: "" }; dealMsg(""); dealDraw();
+    shrinkPhoto(f).then(function (dataUrl) {
+      deal.photo.url = dataUrl; dealDraw();
+      return api({ action: "dealImage", data: dataUrl }).then(function (res) {
+        if (res && res.ok && res.id) { deal.photo = { id: res.id, url: dataUrl, kb: Math.round(dataUrl.length * 0.75 / 1024) }; dealDraw(); return; }
+        deal.photo = null; dealDraw();
+        dealMsg(res && res.ok ? "The order sheet is still updating itself. Try the photo again in an hour." :
+          res && res.error === "photo_too_big" ? "That photo is too big. Try a different one." : "Couldn't add the photo. Try again.", true);
+      });
+    }).catch(function () { deal.photo = null; dealDraw(); dealMsg("Couldn't add the photo. Check your internet and try again.", true); });
+  }
+  $("adm-deal-photo-btn").addEventListener("click", function () { $("adm-deal-file").click(); });
+  $("adm-deal-file").addEventListener("change", dealPhotoPicked);
+  $("adm-deal-photo-remove").addEventListener("click", function () { deal.photo = null; dealDraw(); });
   function dealClose() { if (deal.sending) return; $("adm-deal").hidden = true; $("adm-deal-bg").hidden = true; }
   var DEAL_ERRORS = {
     not_approved: "Twilio hasn't approved texting yet.", quiet_hours: "Deals can only go out during the day (9 AM–8 PM).",
     no_subscribers: "Nobody has signed up for texts yet.", duplicate: "This exact deal was already sent in the last 30 minutes.",
     count_changed: "The number of customers changed. Check it and tap Send again.", bad_test_phone: "Enter a 10-digit mobile number for the test.",
+    photo_missing: "The photo couldn't be found. Remove it and add it again.",
     busy: "Another deal is sending right now. Try again in a minute.", too_long: "That's too long. Keep it under 480 characters.", empty: "Type the deal first."
   };
   function dealSend(test) {
     var text = $("adm-deal-text").value.trim(), info = deal.info;
     var body = { action: "sendDeal", text: text, test: test };
+    if (deal.photo && deal.photo.busy) return;
+    if (deal.photo && deal.photo.id) body.imageId = deal.photo.id;
     if (test) {
       var ph = digits($("adm-deal-phone").value).replace(/^1(?=\d{10}$)/, "");
       if (ph.length !== 10) { dealMsg(DEAL_ERRORS.bad_test_phone, true); return; }
       body.testPhone = ph;
       try { localStorage.setItem(PHONE_KEY, $("adm-deal-phone").value); } catch (e) { /* ignore */ }
     } else {
-      if (!window.confirm("Send this deal to " + info.count + " customers now?\n\n" + dealBody(text))) return;
+      if (!window.confirm("Send this deal to " + info.count + " customers now?" + (body.imageId ? " (with the photo)" : "") + "\n\n" + dealBody(text))) return;
       body.expect = info.count;
     }
     deal.sending = true; dealDraw(); dealMsg(test ? "Sending test…" : "Sending to " + info.count + " customers… keep this open.");
@@ -371,7 +421,7 @@
         dealMsg(DEAL_ERRORS[res && res.error] || "Couldn't send. Check your internet and try again.", true); dealDraw(); return;
       }
       dealMsg(test ? "✅ Test sent. Check your phone." : "✅ Sent to " + res.sent + " customer" + (res.sent === 1 ? "" : "s") + (res.failed ? ". " + res.failed + " couldn't be reached (usually numbers that replied STOP)." : "."), false);
-      if (!test) $("adm-deal-text").value = "";
+      if (!test) { $("adm-deal-text").value = ""; deal.photo = null; }
       dealLoad();
     }).catch(function () { deal.sending = false; dealMsg("Couldn't reach the order sheet. Check your internet and try again.", true); dealDraw(); });
   }

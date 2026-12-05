@@ -6,7 +6,8 @@
 
    Body:
      { secret, action: "status" }                     → { ok, ready, status }
-     { secret, action: "send", to: ["+1..."], body }  → { ok, results: [{ to, ok, sid?, error? }] }
+     { secret, action: "send", to: ["+1..."], body, mediaUrl? }  → { ok, results: [{ to, ok, sid?, error? }] }
+       mediaUrl (optional): a deal photo, only https://alaminmarket.com/api/deal-image/<id>.jpg
 
    Settings (Pages project > Settings > Variables and Secrets, as Secrets):
      TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, CALL_SECRET   (already set for calls)
@@ -67,12 +68,13 @@ export async function onRequestPost({ request, env }) {
   const to = [...new Set((Array.isArray(d.to) ? d.to : []).map(String))].filter((n) => E164.test(n)).slice(0, MAX_PER_REQUEST);
   if (!to.length) return json({ ok: false, error: "no_numbers" }, 400);
 
+  const media = /^https:\/\/alaminmarket\.com\/api\/deal-image\/[a-f0-9]{16}\.jpg$/.test(String(d.mediaUrl || "")) ? String(d.mediaUrl) : "";
   const results = await Promise.all(to.map(async (num) => {
     try {
       const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
         method: "POST",
         headers: { Authorization: auth, "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ To: num, MessagingServiceSid: mg, Body: body })
+        body: new URLSearchParams(media ? { To: num, MessagingServiceSid: mg, Body: body, MediaUrl: media } : { To: num, MessagingServiceSid: mg, Body: body })
       });
       const out = await r.json().catch(() => ({}));
       if (r.ok && out.sid) return { to: num, ok: true, sid: out.sid };

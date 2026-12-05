@@ -79,6 +79,7 @@ function doPost(e) {
   if (parsed && parsed.subscribe) return subscribe(parsed);
   if (parsed && parsed.smsIn) return smsIn(parsed);
   if (parsed && parsed.printer) return printerRequest(parsed);
+  if (parsed && parsed.dealImageGet) return dealImageGet(parsed);
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -240,6 +241,7 @@ function adminRequest(d) {
     if (d.action === "dealInfo") return jsonReply(dealInfo());
     if (d.action === "addSubscriber") return jsonReply(staffAddSubscriber(d));
     if (d.action === "sendDeal") return jsonReply(sendDeal(d));
+    if (d.action === "dealImage") return jsonReply(dealImageSave(d));
     if (d.action === "quickPrint") return jsonReply(quickPrint(d.order || {}));
     if (d.action === "ticketStatus") return jsonReply(ticketStatus(d.ids));
     return jsonReply({ ok: true });
@@ -668,11 +670,13 @@ function smsStatusUncached() {
   return r && r.ok ? { ready: !!r.ready, status: r.status || "unknown" } : { ready: false, status: (r && r.error) || "unknown" };
 }
 // Sends in batches of 40; returns { sent, failed, failures: [{ to, error }] }
-function smsSend(numbers, body) {
+function smsSend(numbers, body, mediaUrl) {
   var out = { sent: 0, failed: 0, failures: [] };
   for (var i = 0; i < numbers.length; i += 40) {
     var batch = numbers.slice(i, i + 40);
-    var r = smsPost({ action: "send", to: batch, body: body });
+    var payload = { action: "send", to: batch, body: body };
+    if (mediaUrl) payload.mediaUrl = mediaUrl;
+    var r = smsPost(payload);
     if (!r || !r.ok || !r.results) {
       out.failed += batch.length; out.error = (r && r.error) || "send_failed";
       batch.forEach(function (n) { out.failures.push({ to: n, error: out.error }); });
@@ -731,7 +735,11 @@ function sendDeal(d) {
   var text = String(d.text || "").trim();
   if (text.length < 5) return { ok: false, error: "empty" };
   if (text.length > 480) return { ok: false, error: "too_long" };
-  var body = dealBody(text), test = !!d.test;
+  var body = dealBody(text), test = !!d.test, mediaUrl = "";
+  if (d.imageId) {
+    if (!/^[a-f0-9]{16}$/.test(String(d.imageId)) || !dealImageRow(d.imageId)) return { ok: false, error: "photo_missing" };
+    mediaUrl = DEAL_IMAGE_URL + d.imageId + ".jpg";
+  }
   var st = smsStatus();
   if (!st.ready) return { ok: false, error: "not_approved", status: st.status };
   var numbers;
@@ -749,13 +757,13 @@ function sendDeal(d) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return { ok: false, error: "busy" };
   try {
-    var cache = CacheService.getScriptCache(), key = "deal" + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, body));
+    var cache = CacheService.getScriptCache(), key = "deal" + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, body + mediaUrl));
     if (!test && cache.get(key)) return { ok: false, error: "duplicate" };   // same deal sent in the last 30 minutes
-    var res = smsSend(numbers, body);
+    var res = smsSend(numbers, body, mediaUrl);
     if (!test && res.sent) cache.put(key, "1", 1800);
-    dealSheet().appendRow([new Date(), safe(body), numbers.length, res.sent, res.failed, test ? "Yes" : "No",
+    dealSheet().appendRow([new Date(), safe((mediaUrl ? "📷 " : "") + body), numbers.length, res.sent, res.failed, test ? "Yes" : "No",
       safe(res.failures.slice(0, 20).map(function (f) { return f.to + " " + f.error; }).join("; "))]);
-    return { ok: true, sent: res.sent, failed: res.failed, recipients: numbers.length, body: body };
+    return { ok: true, sent: res.sent, failed: res.failed, recipients: numbers.length, body: body, photo: !!mediaUrl };
   } finally { lock.releaseLock(); }
 }
 
@@ -1068,4 +1076,53 @@ function autoUpdate(fromSetup) {
   } finally {
     lock.releaseLock();
   }
+}
+
+
+/* ---------------- Deal photos (MMS) ---------------- */
+/* The staff page shrinks the photo to a small JPEG and uploads it here. It is
+   kept in the "Deal images" tab (split across cells) and served to Twilio at
+   alaminmarket.com/api/deal-image/<id>.jpg. Photos older than 60 days are removed. */
+var DEAL_IMAGE_URL = "https://alaminmarket.com/api/deal-image/";
+var IMG_CHUNK = 45000;
+
+function dealImageSheet() {
+  return sheet(SpreadsheetApp.getActiveSpreadsheet(), "Deal images", ["Time", "Id", "Size (KB)", "Data"]);
+}
+function dealImageSave(d) {
+  var data = String(d.data || "").replace(/^data:image\/jpeg;base64,/, "");
+  if (!/^\/9j\/[A-Za-z0-9+\/=]+$/.test(data)) return { ok: false, error: "bad_photo" };
+  if (data.length > 900000) return { ok: false, error: "photo_too_big" };
+  var id = Utilities.getUuid().replace(/-/g, "").slice(0, 16);
+  var row = [new Date(), id, Math.round(data.length * 0.75 / 1024)];
+  for (var i = 0; i < data.length; i += IMG_CHUNK) row.push(data.slice(i, i + IMG_CHUNK));
+  var sh = dealImageSheet(), lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    sh.appendRow(row);
+    // Remove photos older than 60 days
+    var last = sh.getLastRow(), cutoff = Date.now() - 60 * 86400000, old = 0;
+    if (last > 2) {
+      var times = sh.getRange(2, 1, last - 1, 1).getValues();
+      while (old < times.length - 1 && times[old][0] instanceof Date && times[old][0].getTime() < cutoff) old++;
+      if (old) sh.deleteRows(2, old);
+    }
+  } finally { lock.releaseLock(); }
+  return { ok: true, id: id };
+}
+function dealImageRow(id) {
+  var sh = dealImageSheet(), last = sh.getLastRow();
+  if (last < 2) return null;
+  var ids = sh.getRange(2, 2, last - 1, 1).getValues(), r = 0;
+  for (var i = ids.length - 1; i >= 0; i--) if (String(ids[i][0]) === String(id)) { r = i + 2; break; }
+  if (!r) return null;
+  var width = sh.getLastColumn();
+  return sh.getRange(r, 4, 1, Math.max(1, width - 3)).getValues()[0].join("");
+}
+// Called by /api/deal-image (with CALL_SECRET) when Twilio fetches the photo
+function dealImageGet(d) {
+  if (!CALL_SECRET || String(d.secret || "") !== CALL_SECRET) return jsonReply({ ok: false, error: "forbidden" });
+  if (!/^[a-f0-9]{16}$/.test(String(d.id || ""))) return jsonReply({ ok: false, error: "bad_id" });
+  var data = dealImageRow(d.id);
+  return data ? jsonReply({ ok: true, data: data }) : jsonReply({ ok: false, error: "not_found" });
 }
