@@ -305,6 +305,45 @@
     deal.info = null; dealDraw(); dealLoad();
     setTimeout(function () { $("adm-deal-text").focus(); }, 50);
   }
+  // ---------- Add a customer to the deals list (staff confirms they agreed) ----------
+  var addsub = { how: "In store", busy: false };
+  var ADDSUB_HOW = ["In store", "Paper sign-up sheet", "Phone call"];
+  function addsubDraw() {
+    var box = $("adm-addsub-how"); box.textContent = "";
+    ADDSUB_HOW.forEach(function (h) {
+      var b = el("button", "order-opt", h); b.type = "button"; b.setAttribute("aria-pressed", addsub.how === h ? "true" : "false");
+      b.addEventListener("click", function () { addsub.how = h; addsubDraw(); });
+      box.appendChild(b);
+    });
+    $("adm-addsub-btn").disabled = addsub.busy;
+    $("adm-addsub-btn").textContent = addsub.busy ? "Adding…" : "Add customer";
+  }
+  function addsubMsg(t, err) { var m = $("adm-addsub-msg"); m.hidden = !t; m.textContent = t || ""; m.classList.toggle("is-err", !!err); }
+  function addsubSave() {
+    if (addsub.busy) return;
+    var ph = digits($("adm-addsub-phone").value).replace(/^1(?=\d{10}$)/, "");
+    if (ph.length !== 10) { addsubMsg("Enter the customer's 10-digit mobile number.", true); $("adm-addsub-phone").focus(); return; }
+    if (!$("adm-addsub-agree").checked) { addsubMsg("Tick the box to confirm the customer said yes.", true); return; }
+    addsub.busy = true; addsubDraw(); addsubMsg("");
+    api({ action: "addSubscriber", phone: ph, name: $("adm-addsub-name").value.trim(), how: addsub.how, agree: true }).then(function (res) {
+      addsub.busy = false; addsubDraw();
+      if (res && res.ok && typeof res.already !== "boolean") { addsubMsg("The order sheet is still updating itself. Try again in an hour.", true); return; }
+      if (!res || !res.ok) {
+        var e = res && res.error;
+        addsubMsg(e === "opted_out" ? "This customer replied STOP before. To rejoin, they need to text START to (424) 622-3540 themselves." :
+          e === "bad_phone" ? "That number doesn't look right. Check it and try again." :
+
+          "Couldn't add the customer. Check your internet and try again.", true);
+        return;
+      }
+      var shown = $("adm-addsub-phone").value;
+      $("adm-addsub-phone").value = ""; $("adm-addsub-name").value = ""; $("adm-addsub-agree").checked = false;
+      addsubMsg(res.already ? "✅ " + shown + " was already on the deals list." : "✅ Added " + shown + ". They'll get a welcome text now.");
+      dealLoad();
+    }).catch(function () { addsub.busy = false; addsubDraw(); addsubMsg("Couldn't reach the order sheet. Check your internet and try again.", true); });
+  }
+  $("adm-addsub-btn").addEventListener("click", addsubSave);
+  addsubDraw();
   function dealClose() { if (deal.sending) return; $("adm-deal").hidden = true; $("adm-deal-bg").hidden = true; }
   var DEAL_ERRORS = {
     not_approved: "Twilio hasn't approved texting yet.", quiet_hours: "Deals can only go out during the day (9 AM–8 PM).",

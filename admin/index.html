@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#1d4a34">
   <link rel="icon" href="../images/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
-  <link rel="stylesheet" href="../styles.css?v=20261205a">
-  <link rel="stylesheet" href="admin.css?v=20261205a">
+  <link rel="stylesheet" href="../styles.css?v=20261205b">
+  <link rel="stylesheet" href="admin.css?v=20261205b">
 </head>
 <body class="admin-body">
   <header class="adm-top">
@@ -96,6 +96,20 @@
     </div>
     <button type="button" class="btn btn-primary adm-deal-send" id="adm-deal-send" disabled>Send to everyone</button>
     <p class="adm-deal-msg" id="adm-deal-msg" role="status" hidden></p>
+    <details class="adm-addsub" id="adm-addsub">
+      <summary>➕ Add a customer to the deals list</summary>
+      <p class="adm-addsub-note">Only add customers who said yes to getting deal texts. They get a welcome text with "Reply STOP to opt out".</p>
+      <label class="order-field">Customer's mobile number
+        <input id="adm-addsub-phone" type="tel" inputmode="tel" autocomplete="off" placeholder="(310) 555-0123">
+      </label>
+      <label class="order-field">Name (optional)
+        <input id="adm-addsub-name" type="text" autocomplete="off" maxlength="60" placeholder="e.g. Ahmed">
+      </label>
+      <div class="order-q"><p class="order-q-label">How did they agree?</p><div class="order-opts" id="adm-addsub-how"></div></div>
+      <label class="adm-addsub-agree"><input type="checkbox" id="adm-addsub-agree"> The customer said yes to getting deal texts from Super Al-Amin.</label>
+      <button type="button" class="btn btn-primary" id="adm-addsub-btn">Add customer</button>
+      <p class="adm-deal-msg" id="adm-addsub-msg" role="status" hidden></p>
+    </details>
     <h3 class="adm-deal-hist-title">Sent before</h3>
     <ul class="adm-deal-hist" id="adm-deal-hist"></ul>
   </div>
@@ -154,8 +168,8 @@
 
   <div class="order-toast" id="adm-toast" role="status" aria-live="polite"></div>
 
-  <script src="../site-config.js?v=20261205a"></script>
-  <script src="../meat-menu.js?v=20261205a"></script>
-  <script src="admin.js?v=20261205a"></script>
+  <script src="../site-config.js?v=20261205b"></script>
+  <script src="../meat-menu.js?v=20261205b"></script>
+  <script src="admin.js?v=20261205b"></script>
 </body>
 </html>

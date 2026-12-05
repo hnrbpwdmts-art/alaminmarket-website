@@ -238,6 +238,7 @@ function adminRequest(d) {
     if (d.action === "chats") return jsonReply({ ok: true, chats: listChats(Number(d.days) || 3) });
     if (d.action === "chatReply") return jsonReply(chatReply(d));
     if (d.action === "dealInfo") return jsonReply(dealInfo());
+    if (d.action === "addSubscriber") return jsonReply(staffAddSubscriber(d));
     if (d.action === "sendDeal") return jsonReply(sendDeal(d));
     if (d.action === "quickPrint") return jsonReply(quickPrint(d.order || {}));
     if (d.action === "ticketStatus") return jsonReply(ticketStatus(d.ids));
@@ -593,10 +594,19 @@ function chatReply(d) {
    carriers can ask for proof of consent). When someone replies STOP, change
    their "Texts opt-in" to "No".
    --------------------------------------------------------------------- */
-function subscribe(d) {
+function subscribe(d) { return jsonReply(subscribeCore(d)); }
+
+// Staff page: add a customer who agreed in the store (or on a paper sheet / by phone)
+function staffAddSubscriber(d) {
+  var how = ["In store", "Paper sign-up sheet", "Phone call"].indexOf(d.how) > -1 ? d.how : "In store";
+  return subscribeCore({ phone: d.phone, name: d.name, agree: d.agree, staff: true, source: "Staff added (" + how + ")",
+    optInText: "Staff confirmed the customer agreed to deal texts (" + how + "), entered on the staff page." });
+}
+
+function subscribeCore(d) {
   var phone = cleanPhone(d.phone);
-  if (phone.replace(/\D/g, "").length !== 11) return jsonReply({ ok: false, error: "bad_phone" });
-  if (!d.agree) return jsonReply({ ok: false, error: "no_consent" });
+  if (phone.replace(/\D/g, "").length !== 11) return { ok: false, error: "bad_phone" };
+  if (!d.agree) return { ok: false, error: "no_consent" };
   var email = String(d.email || "").trim().slice(0, 120);
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) email = "";
   var ss = SpreadsheetApp.getActiveSpreadsheet(), when = new Date();
@@ -614,6 +624,8 @@ function subscribe(d) {
       row = sh.getLastRow();
     } else {
       already = values[row - 1][col("Texts opt-in") - 1] === "Yes";
+      // Someone who replied STOP must text START themselves; staff can't re-add them
+      if (d.staff && !already && col("Opted out") > 0 && String(values[row - 1][col("Opted out") - 1] || "")) return { ok: false, error: "opted_out" };
       if (d.name && !values[row - 1][1]) sh.getRange(row, 2).setValue(safe(String(d.name).slice(0, 60)));
     }
     sh.getRange(row, col("Texts opt-in")).setValue("Yes");
@@ -623,7 +635,7 @@ function subscribe(d) {
     sh.getRange(row, col("Signed up from")).setValue(safe(String(d.source || "Deals page").slice(0, 60)));
   } finally { lock.releaseLock(); }
   if (!already) welcomeText(phone);
-  return jsonReply({ ok: true, already: already });
+  return { ok: true, already: already };
 }
 
 /* ---------------------------------------------------------------------

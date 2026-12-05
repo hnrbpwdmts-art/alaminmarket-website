@@ -227,3 +227,13 @@
 .adm-walk-bags[hidden] { display: none; }
 .adm-walk-bags-label { font-weight: 700; }
 .adm-walk-bags-each { font-weight: 700; color: var(--cat, var(--green-dark)); }
+/* Add a customer to the deals list */
+.adm-addsub { border: 2px solid var(--cream-2, #eadfc6); border-radius: 16px; padding: 4px 14px; background: #fff; }
+.adm-addsub[open] { padding-bottom: 14px; }
+.adm-addsub > summary { cursor: pointer; font-weight: 800; padding: 10px 0; min-height: 44px; display: flex; align-items: center; color: var(--green-dark, #143726); }
+.adm-addsub > *:not(summary) { margin-top: 10px; }
+.adm-addsub-note { font-size: .9rem; color: var(--muted); margin-bottom: 0; }
+.adm-addsub input[type="tel"], .adm-addsub input[type="text"] { width: 100%; border: 1px solid #cfc6b0; border-radius: 12px; padding: 10px 12px; font: 16px var(--sans); box-sizing: border-box; }
+.adm-addsub-agree { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; line-height: 1.35; }
+.adm-addsub-agree input { width: 22px; height: 22px; flex: none; margin-top: 1px; }
+.adm-addsub .btn { width: 100%; justify-content: center; min-height: 48px; }
