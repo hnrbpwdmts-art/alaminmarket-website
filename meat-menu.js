@@ -26,6 +26,8 @@
                Leave it out to allow every day.
      choices:  the questions asked, in order, e.g. ["Skin", "Cut"]
      Every item should offer an uncut option, e.g. "Whole (no cutting)".
+     hidden:   true = sold out / not shown on the website (staff page Menu tab)
+     until:    "YYYY-MM-DD" = seasonal, shown through that date
      combos:   which answers go together. Each block allows every mix of
                the answers listed in it. Only combinations listed in a
                block can be ordered.
@@ -450,7 +452,8 @@ window.MEAT_MENU = {
   ]
 };
 
-/* Seasonal items: a category or item with until: "YYYY-MM-DD" is shown through
+/* Sold out: an item with hidden: true is not shown (set from the staff page Menu tab).
+   Seasonal items: a category or item with until: "YYYY-MM-DD" is shown through
    that date (store time) and can only be picked up or delivered by then. After
    it, it disappears from the website by itself. */
 (function () {
@@ -458,7 +461,10 @@ window.MEAT_MENU = {
   var today;
   try { today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date()); }
   catch (e) { var d = new Date(); today = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
-  var live = function (x) { return !x.until || today <= x.until; };
+  // The staff page Menu tab edits the full list, including sold-out and ended items
+  try { window.MEAT_MENU_ALL = JSON.parse(JSON.stringify(M.categories)); } catch (e) { window.MEAT_MENU_ALL = null; }
+  // Hidden (sold out) items and ended seasonal items are not shown to customers
+  var live = function (x) { return !x.hidden && (!x.until || today <= x.until); };
   M.categories = M.categories.filter(live).map(function (c) { c.items = (c.items || []).filter(live); return c; })
     .filter(function (c) { return c.items.length; });
 })();

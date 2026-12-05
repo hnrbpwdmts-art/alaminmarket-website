@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#1d4a34">
   <link rel="icon" href="../images/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
-  <link rel="stylesheet" href="../styles.css?v=20261205f">
-  <link rel="stylesheet" href="admin.css?v=20261205f">
+  <link rel="stylesheet" href="../styles.css?v=20261205j">
+  <link rel="stylesheet" href="admin.css?v=20261205j">
 </head>
 <body class="admin-body">
   <header class="adm-top">
@@ -45,6 +45,7 @@
         <button type="button" class="adm-nav-tab" id="adm-nav-orders" role="tab" aria-selected="true"><span class="adm-nav-ico" aria-hidden="true">📋</span><span>Orders</span></button>
         <button type="button" class="adm-nav-tab" id="adm-walk-open" role="tab" aria-selected="false"><span class="adm-nav-ico" aria-hidden="true">🖨️</span><span>Walk-in ticket</span></button>
         <button type="button" class="adm-nav-tab" id="adm-deal-open" role="tab" aria-selected="false"><span class="adm-nav-ico" aria-hidden="true">📣</span><span>Send a deal</span></button>
+        <button type="button" class="adm-nav-tab" id="adm-menu-open" role="tab" aria-selected="false"><span class="adm-nav-ico" aria-hidden="true">🥩</span><span>Menu</span></button>
       </nav>
       <div class="adm-tabs" role="tablist" id="adm-tabs"></div>
       <p class="adm-status-line" id="adm-status-line" aria-live="polite"></p>
@@ -180,10 +181,35 @@
     </div>
   </div>
 
+  <!-- Menu tab: edit the website's meat menu (prices, sold out, items, categories, cut options) -->
+  <div class="adm-sheet adm-deal adm-menu" id="adm-menu" role="region" aria-labelledby="adm-menu-title" hidden>
+    <div class="adm-sheet-head">
+      <h2 id="adm-menu-title">🥩 Website menu</h2>
+      <button type="button" class="adm-icon-btn" id="adm-menu-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <p class="adm-menu-status" id="adm-menu-status" role="status">Loading the menu…</p>
+    <div class="adm-menu-bar" id="adm-menu-bar" hidden>
+      <div class="adm-menu-bar-text"><strong id="adm-menu-bar-title"></strong><span id="adm-menu-bar-list"></span></div>
+      <div class="adm-menu-bar-btns">
+        <button type="button" class="btn btn-primary" id="adm-menu-publish">Publish to website</button>
+        <button type="button" class="adm-link-btn" id="adm-menu-discard">Discard changes</button>
+      </div>
+    </div>
+    <div id="adm-menu-body" hidden>
+      <div class="order-cats adm-walk-cats adm-menu-cats" id="adm-menu-cats"></div>
+      <div class="adm-menu-cathead" id="adm-menu-cathead"></div>
+      <ul class="adm-menu-items" id="adm-menu-items"></ul>
+      <button type="button" class="btn btn-outline adm-menu-add" id="adm-menu-additem">+ Add an item to this category</button>
+      <div class="adm-menu-editor" id="adm-menu-editor" hidden></div>
+      <h3 class="adm-deal-hist-title">Recent menu publishes</h3>
+      <ul class="adm-deal-hist adm-menu-hist" id="adm-menu-hist"></ul>
+    </div>
+  </div>
+
   <div class="order-toast" id="adm-toast" role="status" aria-live="polite"></div>
 
-  <script src="../site-config.js?v=20261205f"></script>
-  <script src="../meat-menu.js?v=20261205f"></script>
-  <script src="admin.js?v=20261205f"></script>
+  <script src="../site-config.js?v=20261205j"></script>
+  <script src="../meat-menu.js?v=20261205j"></script>
+  <script src="admin.js?v=20261205j"></script>
 </body>
 </html>

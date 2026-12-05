@@ -765,11 +765,479 @@
     wRender();
   }
   function wClose() { if (walk.sending) return; $("adm-walk").hidden = true; $("adm-walk-bg").hidden = true; }
+  // ---------- Menu tab: edit the website menu (prices, sold out, items, categories, cut options) ----------
+  // Changes are kept here as a draft until "Publish to website"; /api/menu then updates meat-menu.js on GitHub
+  // and the website rebuilds itself in about 2 minutes.
+  var MENU_API = "/api/menu";
+  var DAY_ORDER = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  var menu = { cats: null, base: null, sha: "", hist: [], cat: "", edit: null, changes: [], busy: false, pending: null, loaded: false };
+  function mClone(x) { return JSON.parse(JSON.stringify(x)); }
+  function menuApi(body) {
+    body.passcode = pass;
+    return fetch(MENU_API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: "server" }; }); });
+  }
+  function readMenuText(text) {
+    var w = {};
+    new Function("window", text)(w);   // our own meat-menu.js, read from our GitHub repository
+    return { cats: w.MEAT_MENU_ALL || (w.MEAT_MENU && w.MEAT_MENU.categories) || [], stamp: (w.MEAT_MENU && w.MEAT_MENU.menuStamp) || "" };
+  }
+  function slugify(t) { return String(t).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "item"; }
+  function uniqueId(base, taken) { var id = base, n = 2; while (taken.indexOf(id) > -1) id = base + "-" + (n++); return id; }
+  function allItemIds() { var ids = []; menu.cats.forEach(function (c) { c.items.forEach(function (it) { ids.push(it.id); }); }); return ids; }
+  function menuDirty() { return menu.cats && JSON.stringify(menu.cats) !== JSON.stringify(menu.base); }
+  function money(n) { return "$" + Number(n).toFixed(2); }
+  function itemPrice(it) {
+    var unit = (it.priceUnit || it.unit) === "each" ? " each" : "/lb";
+    if (it.prices) return Object.keys(it.prices).map(function (k) { return k + " " + money(it.prices[k]) + unit; }).join(" · ");
+    return it.price == null ? "Price coming soon" : money(it.price) + unit;
+  }
+  function menuStatus(text, kind) { var s = $("adm-menu-status"); s.textContent = text; s.className = "adm-menu-status" + (kind ? " is-" + kind : ""); s.hidden = !text; }
+  var MENU_ERRORS = {
+    not_set: "Menu editing isn't switched on yet: the website needs its GitHub key (one-time setup). Ask Claude for the steps.",
+    github_access: "The website's GitHub key doesn't have access. Check the GITHUB_TOKEN setting in Cloudflare.",
+    wrong_passcode: "Your passcode was not accepted. Lock and sign in again.", locked: "Too many wrong passcodes. Wait 15 minutes.",
+    unreachable: "Couldn't reach the order sheet to check your passcode. Try again.",
+    changed: "Someone published menu changes in the meantime. Tap Reload menu to get the newest version (your unpublished changes will be lost)."
+  };
+  function menuLoad() {
+    menuStatus("Loading the menu…");
+    return menuApi({ action: "load" }).then(function (res) {
+      if (!res || !res.ok) { menuStatus(MENU_ERRORS[res && res.error] || "Couldn't load the menu. Check your internet and try again.", "err"); return; }
+      var parsed;
+      try { parsed = readMenuText(res.text); } catch (e) { menuStatus("The menu file couldn't be read. Ask Claude to check it.", "err"); return; }
+      menu.cats = mClone(parsed.cats); menu.base = mClone(parsed.cats); menu.sha = res.sha; menu.hist = res.items || [];
+      menu.changes = []; menu.edit = null; menu.loaded = true;
+      if (!menu.cats.some(function (c) { return c.id === menu.cat; })) menu.cat = menu.cats.length ? menu.cats[0].id : "";
+      if (!menu.pending) menuStatus("Tap a category, change what you need, then press Publish. Changes go live in about 2 minutes.", "");
+      menuRender();
+    }).catch(function () { menuStatus("Couldn't load the menu. Check your internet and try again.", "err"); });
+  }
+  function curCat() { return (menu.cats || []).filter(function (c) { return c.id === menu.cat; })[0]; }
+  function noteChange(t) { menu.changes.push(t); }
+  function menuRender() {
+    if (!menu.cats) return;
+    $("adm-menu-body").hidden = false;
+    var dirty = menuDirty();
+    $("adm-menu-bar").hidden = !dirty;
+    if (dirty) {
+      var n = menu.changes.length || 1;
+      $("adm-menu-bar-title").textContent = n + " change" + (n === 1 ? "" : "s") + " not on the website yet";
+      $("adm-menu-bar-list").textContent = menu.changes.slice(-3).join(" · ") + (menu.changes.length > 3 ? " …" : "");
+      $("adm-menu-publish").disabled = menu.busy;
+      $("adm-menu-publish").textContent = menu.busy ? "Publishing…" : "Publish to website";
+    }
+    // categories
+    var box = $("adm-menu-cats"); box.textContent = "";
+    menu.cats.forEach(function (c, i) {
+      var b = chip(c.name, menu.cat === c.id, function () { menu.cat = c.id; menu.edit = null; menuRender(); }, "order-cat");
+      tint(b, catColor(c.id, i)); box.appendChild(b);
+    });
+    var nb = chip("+ New category", false, menuNewCategory, "order-cat"); tint(nb, OTHER_COLOR); box.appendChild(nb);
+    var cat = curCat(), ci = menu.cats.indexOf(cat), col = catColor(menu.cat, ci < 0 ? 0 : ci);
+    var head = $("adm-menu-cathead"); head.textContent = "";
+    tint(head, col); tint($("adm-menu-editor"), col);
+    if (cat) {
+      head.appendChild(el("h3", null, cat.name + " · " + cat.items.length + " item" + (cat.items.length === 1 ? "" : "s")));
+      var hb = el("div", "adm-menu-cathead-btns");
+      var rn = el("button", "adm-link-btn", "Rename / note"); rn.type = "button"; rn.addEventListener("click", menuEditCategory); hb.appendChild(rn);
+      if (!cat.items.length) { var dl = el("button", "adm-link-btn", "Delete category"); dl.type = "button"; dl.addEventListener("click", menuDeleteCategory); hb.appendChild(dl); }
+      head.appendChild(hb);
+      if (cat.note) head.appendChild(el("p", null, cat.note));
+    }
+    var editing = !!menu.edit;
+    $("adm-menu-items").hidden = editing; $("adm-menu-additem").hidden = editing || !cat; $("adm-menu-cathead").hidden = editing;
+    $("adm-menu-cats").hidden = editing;
+    var list = $("adm-menu-items"); list.textContent = "";
+    (cat ? cat.items : []).forEach(function (it, idx) {
+      var li = el("li", "adm-mi" + (it.hidden ? " is-off" : ""));
+      var main = el("div", "adm-mi-main");
+      main.appendChild(el("span", "adm-mi-name", it.name));
+      main.appendChild(el("span", "adm-mi-price", itemPrice(it)));
+      var badges = el("div", "adm-mi-badges");
+      var baseIt = menuBaseItem(it.id);
+      if (!baseIt) badges.appendChild(el("span", "adm-mi-badge is-new", "NEW"));
+      if (it.hidden) badges.appendChild(el("span", "adm-mi-badge is-off", "SOLD OUT"));
+      if (it.until) badges.appendChild(el("span", "adm-mi-badge", "Until " + it.until));
+      if (it.days && it.days.length) badges.appendChild(el("span", "adm-mi-badge", it.days.join(", ") + " only"));
+      if (badges.children.length) main.appendChild(badges);
+      li.appendChild(main);
+      var sw = el("label", "adm-switch"), cb = document.createElement("input");
+      cb.type = "checkbox"; cb.checked = !it.hidden; cb.setAttribute("aria-label", "Show " + it.name + " on the website");
+      cb.addEventListener("change", function () {
+        if (cb.checked) delete it.hidden; else it.hidden = true;
+        noteChange((cb.checked ? "back in stock: " : "sold out: ") + it.name); menuRender();
+      });
+      sw.appendChild(cb); sw.appendChild(el("span", null, it.hidden ? "Sold out" : "On website"));
+      li.appendChild(sw);
+      var eb = el("button", "adm-mi-edit", "Edit"); eb.type = "button";
+      eb.addEventListener("click", function () { menuOpenEditor(idx); });
+      li.appendChild(eb);
+      list.appendChild(li);
+    });
+    if (cat && !cat.items.length && !editing) list.appendChild(el("li", "adm-me-locked", "No items yet. Tap \"Add an item\" below."));
+    $("adm-menu-editor").hidden = !editing;
+    if (editing) menuDrawEditor();
+    // history
+    var hl = $("adm-menu-hist"); hl.textContent = "";
+    menu.hist.slice(0, 6).forEach(function (h, i) {
+      var li = el("li"), txt = el("span", null, "");
+      var when = h.date ? new Date(h.date).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+      txt.appendChild(el("span", "adm-deal-hist-meta", when + (i === 0 ? " · current menu" : "")));
+      txt.appendChild(document.createTextNode(String(h.message || "").replace(/^Menu \(staff page\):\s*/, "")));
+      li.appendChild(txt);
+      if (i > 0) {
+        var rb = el("button", "adm-link-btn", "Restore this"); rb.type = "button";
+        rb.addEventListener("click", function () { menuRestore(h); });
+        li.appendChild(rb);
+      }
+      hl.appendChild(li);
+    });
+    if (!hl.children.length) hl.appendChild(el("li", "adm-deal-hist-meta", "Nothing published from here yet."));
+  }
+  function menuBaseItem(id) {
+    var found = null;
+    (menu.base || []).forEach(function (c) { c.items.forEach(function (it) { if (it.id === id) found = it; }); });
+    return found;
+  }
+  function menuNewCategory() {
+    var name = (window.prompt("Name of the new category (for example: Seafood)") || "").trim().slice(0, 60);
+    if (!name) return;
+    var id = uniqueId(slugify(name), menu.cats.map(function (c) { return c.id; }));
+    menu.cats.push({ id: id, name: name, items: [] });
+    menu.cat = id; menu.edit = null; noteChange("new category " + name); menuRender();
+  }
+  function menuEditCategory() {
+    var cat = curCat(); if (!cat) return;
+    var name = window.prompt("Category name", cat.name); if (name == null) return;
+    name = name.trim().slice(0, 60); if (!name) return;
+    var note = window.prompt("Short note shown above this category (leave empty for none)", cat.note || ""); if (note == null) return;
+    note = note.trim().slice(0, 300);
+    if (name !== cat.name || note !== (cat.note || "")) {
+      cat.name = name; if (note) cat.note = note; else delete cat.note;
+      noteChange("category " + name + " updated"); menuRender();
+    }
+  }
+  function menuDeleteCategory() {
+    var cat = curCat(); if (!cat || cat.items.length) return;
+    if (!window.confirm("Delete the empty category \"" + cat.name + "\"?")) return;
+    menu.cats.splice(menu.cats.indexOf(cat), 1);
+    noteChange("removed category " + cat.name);
+    menu.cat = menu.cats.length ? menu.cats[0].id : ""; menuRender();
+  }
+
+  /* ----- item editor ----- */
+  function menuOpenEditor(idx) {
+    var cat = curCat(); if (!cat) return;
+    var it = idx < 0 ? null : cat.items[idx];
+    var f = { idx: idx, orig: it ? mClone(it) : null, err: "" };
+    f.name = it ? it.name : ""; f.note = it && it.note || "";
+    f.priceUnit = it ? (it.priceUnit || it.unit || "lb") : "lb";
+    f.unit = it ? (it.unit || "lb") : "lb";
+    f.avgWeight = it && it.avgWeight ? String(it.avgWeight) : "";
+    f.complex = !!(it && it.combos && it.combos.length > 1);
+    f.hidden = !!(it && it.hidden); f.until = it && it.until || ""; f.days = it && it.days ? it.days.slice() : [];
+    f.packing = !it || !("packing" in it) ? "usual" : it.packing.length ? "special" : "none";
+    var choices = it && it.choices ? it.choices.slice() : (it ? [] : ["Cut"]);
+    var block = it && it.combos && it.combos[0] ? it.combos[0] : (it ? {} : { Cut: ["Whole (no cutting)"] });
+    if (it && it.prices) {
+      f.priceMode = "options"; f.priceQ = it.priceChoice || "Option";
+      f.priceRows = Object.keys(it.prices).map(function (k) { return { label: k, price: String(it.prices[k]) }; });
+      choices = choices.filter(function (q) { return q !== f.priceQ; });
+    } else {
+      f.priceMode = "one"; f.price = it && it.price != null ? String(it.price) : (it ? "" : "");
+      f.priceQ = "Fat"; f.priceRows = [{ label: "With fat", price: "" }, { label: "Without fat", price: "" }];
+    }
+    f.questions = choices.map(function (q) { return { name: q, options: (block[q] || []).slice() }; });
+    menu.edit = f; menuRender();
+    setTimeout(function () { var n = $("adm-menu-editor").querySelector("input"); if (n && idx < 0) n.focus(); $("adm-menu-editor").scrollIntoView({ behavior: "smooth", block: "start" }); }, 30);
+  }
+  function mField(label, input, help) {
+    var l = el("label", "adm-me-field", label); l.appendChild(input);
+    if (help) l.appendChild(el("span", "adm-me-help", help));
+    return l;
+  }
+  function mInput(value, onInput, attrs) {
+    var i = document.createElement("input"); i.type = "text"; i.value = value;
+    Object.keys(attrs || {}).forEach(function (k) { i.setAttribute(k, attrs[k]); });
+    i.addEventListener("input", function () { onInput(i.value); if (menu.edit && menu.edit.err) { menu.edit.err = ""; var e = $("adm-menu-editor").querySelector(".adm-me-err"); if (e) e.hidden = true; } });
+    return i;
+  }
+  function mPills(options, current, onPick) {
+    var row = el("div", "order-opts");
+    options.forEach(function (o) { row.appendChild(chip(o[1], current === o[0], function () { onPick(o[0]); menuDrawEditor(); })); });
+    return row;
+  }
+  function mGroup(label) { var g = el("div", "adm-me-group"); g.appendChild(el("p", "order-q-label", label)); return g; }
+  function mChipEditor(options, onChange, placeholder) {
+    var wrap = el("div"), chips = el("div", "adm-me-chips");
+    options.forEach(function (o, i) {
+      var c = el("span", "adm-me-chip", o), x = el("button", null, "✕"); x.type = "button"; x.setAttribute("aria-label", "Remove " + o);
+      x.addEventListener("click", function () { options.splice(i, 1); onChange(); menuDrawEditor(); });
+      c.appendChild(x); chips.appendChild(c);
+    });
+    wrap.appendChild(chips);
+    var add = el("div", "adm-me-add"), inp = mInput("", function () {}, { placeholder: placeholder || "Type an option, e.g. Small pieces", maxlength: "80" });
+    var btn = el("button", null, "Add"); btn.type = "button";
+    var doAdd = function () { var v = inp.value.trim(); if (!v) return; if (options.indexOf(v) === -1) options.push(v); onChange(); menuDrawEditor(); setTimeout(function () { var n = $("adm-menu-editor").querySelector("[data-focus-add]"); if (n) n.focus(); }, 0); };
+    inp.setAttribute("data-add", "1");
+    inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); doAdd(); } });
+    btn.addEventListener("click", doAdd);
+    add.appendChild(inp); add.appendChild(btn); wrap.appendChild(add);
+    return wrap;
+  }
+  function menuDrawEditor() {
+    var f = menu.edit, box = $("adm-menu-editor"); if (!f) return;
+    var scrollY = window.scrollY;
+    box.textContent = "";
+    var head = el("div", "adm-me-head");
+    head.appendChild(el("h3", null, f.idx < 0 ? "New item in " + curCat().name : "Edit " + (f.orig ? f.orig.name : "item")));
+    var back = el("button", "adm-link-btn", "← Back to items"); back.type = "button";
+    back.addEventListener("click", function () { menu.edit = null; menuRender(); });
+    head.appendChild(back); box.appendChild(head);
+
+    box.appendChild(mField("Name customers see", mInput(f.name, function (v) { f.name = v; }, { maxlength: "80", placeholder: "e.g. Fresh Salmon" })));
+    box.appendChild(mField("Short note (optional)", mInput(f.note, function (v) { f.note = v; }, { maxlength: "200", placeholder: "e.g. Sold by weight. Cleaned." })));
+
+    // amount + price
+    var g1 = mGroup("How it's sold");
+    g1.appendChild(el("span", "adm-me-help", "Price is per:"));
+    g1.appendChild(mPills([["lb", "Pound (lb)"], ["each", "Each (piece)"]], f.priceUnit, function (v) { f.priceUnit = v; if (v === "lb" && f.unit === "each" && !f.avgWeight) f.avgWeight = ""; }));
+    g1.appendChild(el("span", "adm-me-help", "Customers choose the amount by:"));
+    g1.appendChild(mPills([["lb", "Weight (lb)"], ["each", "Count (how many)"]], f.unit, function (v) { f.unit = v; }));
+    if (f.unit === "each" && f.priceUnit === "lb")
+      g1.appendChild(mField("Average weight of one (lb, optional)", mInput(f.avgWeight, function (v) { f.avgWeight = v; }, { inputmode: "decimal", placeholder: "e.g. 3.5" }), "Used for the estimated total. Leave empty to show \"priced by weight\"."));
+    box.appendChild(g1);
+
+    var g2 = mGroup("Price");
+    if (!f.complex || f.priceMode === "one") g2.appendChild(mPills([["one", "One price"], ["options", "Price depends on an option"]], f.priceMode, function (v) { f.priceMode = v; }));
+    if (f.priceMode === "one") {
+      g2.appendChild(mField("Price ($)", mInput(f.price, function (v) { f.price = v; }, { inputmode: "decimal", placeholder: "e.g. 9.99" }), "Leave empty to show \"Price coming soon\"."));
+    } else {
+      var lockLabels = f.complex;
+      if (!lockLabels) g2.appendChild(mField("Option name", mInput(f.priceQ, function (v) { f.priceQ = v; }, { maxlength: "40", placeholder: "e.g. Fat" }), "Customers pick one of these, each with its own price."));
+      else g2.appendChild(el("p", "adm-me-locked", f.priceQ + ":"));
+      f.priceRows.forEach(function (r, i) {
+        var row = el("div", "adm-me-price-row");
+        var li = mInput(r.label, function (v) { r.label = v; }, { maxlength: "60", placeholder: "e.g. With fat", "aria-label": "Option" });
+        if (lockLabels) li.readOnly = true;
+        row.appendChild(li);
+        row.appendChild(mInput(r.price, function (v) { r.price = v; }, { inputmode: "decimal", placeholder: "$ price", "aria-label": "Price for " + (r.label || "option") }));
+        if (!lockLabels && f.priceRows.length > 2) {
+          var x = el("button", "adm-me-x", "✕"); x.type = "button"; x.setAttribute("aria-label", "Remove option");
+          x.addEventListener("click", function () { f.priceRows.splice(i, 1); menuDrawEditor(); }); row.appendChild(x);
+        } else row.appendChild(el("span"));
+        g2.appendChild(row);
+      });
+      if (!lockLabels) { var ab = el("button", "adm-me-small", "+ Add a price option"); ab.type = "button"; ab.addEventListener("click", function () { f.priceRows.push({ label: "", price: "" }); menuDrawEditor(); }); g2.appendChild(ab); }
+    }
+    box.appendChild(g2);
+
+    // choices
+    var g3 = mGroup("Choices for the customer (cut, skin, size…)");
+    if (f.complex) {
+      g3.appendChild(el("p", "adm-me-locked", "This item's choices are linked to each other (for example, which cuts go with which size), so they're kept as they are. Ask Claude to change them."));
+      (f.orig.choices || []).forEach(function (q) {
+        var opts = []; f.orig.combos.forEach(function (b) { (b[q] || []).forEach(function (v) { if (opts.indexOf(v) === -1) opts.push(v); }); });
+        g3.appendChild(el("p", "adm-me-locked", q + ": " + opts.join(", ")));
+      });
+    } else {
+      f.questions.forEach(function (q, qi) {
+        var card = el("div", "adm-me-q"), qh = el("div", "adm-me-qhead");
+        qh.appendChild(mInput(q.name, function (v) { q.name = v; }, { maxlength: "40", "aria-label": "Question name", placeholder: "e.g. Cut" }));
+        var rm = el("button", "adm-me-small", "Remove"); rm.type = "button";
+        rm.addEventListener("click", function () { f.questions.splice(qi, 1); menuDrawEditor(); });
+        qh.appendChild(rm); card.appendChild(qh);
+        card.appendChild(mChipEditor(q.options, function () {}, "Add an option, e.g. Small pieces"));
+        g3.appendChild(card);
+      });
+      var aq = el("button", "adm-me-small", "+ Add a question (e.g. Skin, Size)"); aq.type = "button";
+      aq.addEventListener("click", function () { f.questions.push({ name: f.questions.some(function (q) { return q.name === "Cut"; }) ? "" : "Cut", options: [] }); menuDrawEditor(); });
+      g3.appendChild(aq);
+      if (!f.questions.length) g3.appendChild(el("p", "adm-me-help", "No choices: customers just pick the amount (like a frozen whole turkey)."));
+    }
+    box.appendChild(g3);
+
+    // packing, days, season
+    var g4 = mGroup("Packing");
+    var packOpts = [["usual", "Usual packing choices"], ["none", "No packing choice"]];
+    if (f.packing === "special") packOpts.push(["special", "Its own packing (" + f.orig.packing.join(", ") + ")"]);
+    g4.appendChild(mPills(packOpts, f.packing, function (v) { f.packing = v; }));
+    box.appendChild(g4);
+
+    var g5 = mGroup("Days it can be picked up or delivered");
+    var days = el("div", "order-opts");
+    DAY_ORDER.forEach(function (d) {
+      days.appendChild(chip(d, f.days.indexOf(d) > -1, function () {
+        var i = f.days.indexOf(d); if (i > -1) f.days.splice(i, 1); else f.days.push(d); menuDrawEditor();
+      }));
+    });
+    g5.appendChild(days);
+    g5.appendChild(el("span", "adm-me-help", f.days.length ? "Only on the days selected." : "None selected = every day."));
+    box.appendChild(g5);
+
+    var row = el("div", "adm-me-row");
+    var until = document.createElement("input"); until.type = "date"; until.value = f.until;
+    until.addEventListener("input", function () { f.until = until.value; });
+    row.appendChild(mField("Seasonal: show until (optional)", until));
+    var sw = el("label", "adm-switch"), cb = document.createElement("input");
+    cb.type = "checkbox"; cb.checked = !f.hidden; cb.addEventListener("change", function () { f.hidden = !cb.checked; menuDrawEditor(); });
+    sw.appendChild(cb); sw.appendChild(el("span", null, f.hidden ? "Sold out (hidden)" : "Shown on website"));
+    var swWrap = el("div", "adm-me-field", "Status"); swWrap.appendChild(sw); row.appendChild(swWrap);
+    box.appendChild(row);
+
+    var err = el("p", "adm-me-err", f.err); err.hidden = !f.err; err.setAttribute("role", "alert"); box.appendChild(err);
+    var acts = el("div", "adm-me-actions");
+    var save = el("button", "btn btn-primary", f.idx < 0 ? "Add item" : "Save item"); save.type = "button"; save.addEventListener("click", menuSaveItem);
+    acts.appendChild(save);
+    if (f.idx >= 0) { var del = el("button", "adm-link-btn adm-me-del", "Delete item"); del.type = "button"; del.addEventListener("click", menuDeleteItem); acts.appendChild(del); }
+    box.appendChild(acts);
+    box.appendChild(el("p", "adm-me-help", "Saving keeps it in your changes. Press \"Publish to website\" at the top when you're done."));
+    window.scrollTo(0, scrollY);
+  }
+  function parsePrice(v) { v = String(v || "").replace(/[$,\s]/g, ""); if (!v) return null; var n = Number(v); return isFinite(n) && n >= 0 && n < 100000 ? Math.round(n * 100) / 100 : NaN; }
+  function menuSaveItem() {
+    var f = menu.edit, cat = curCat(); if (!f || !cat) return;
+    var fail = function (m) { f.err = m; menuDrawEditor(); var e = $("adm-menu-editor").querySelector(".adm-me-err"); if (e) e.scrollIntoView({ block: "center" }); };
+    var name = f.name.trim(); if (!name) return fail("Type the item name.");
+    var it = f.orig ? mClone(f.orig) : { id: uniqueId(slugify(name), allItemIds()), min: 1, step: 1 };
+    it.name = name.slice(0, 80);
+    if (f.note.trim()) it.note = f.note.trim().slice(0, 200); else delete it.note;
+    it.priceUnit = f.priceUnit; it.unit = f.unit;
+    if (it.units) it.units = it.units.indexOf(f.unit) > -1 ? [f.unit].concat(it.units.filter(function (u) { return u !== f.unit; })) : [f.unit];
+    if (f.unit === "each" && f.priceUnit === "lb" && String(f.avgWeight).trim()) {
+      var aw = parsePrice(f.avgWeight); if (!(aw > 0)) return fail("Average weight should be a number, like 3.5."); it.avgWeight = aw;
+    } else delete it.avgWeight;
+    var choices, block;
+    if (f.complex) { choices = it.choices; block = null; }
+    else {
+      choices = []; block = {};
+      for (var i = 0; i < f.questions.length; i++) {
+        var q = f.questions[i], qn = q.name.trim();
+        if (!qn && !q.options.length) continue;
+        if (!qn) return fail("Give every question a name (for example Cut).");
+        if (!q.options.length) return fail("Add at least one option for \"" + qn + "\".");
+        if (choices.indexOf(qn) > -1) return fail("Two questions are both called \"" + qn + "\".");
+        choices.push(qn); block[qn] = q.options.slice();
+      }
+    }
+    if (f.priceMode === "one") {
+      var p = parsePrice(f.price); if (isNaN(p)) return fail("The price should be a number, like 9.99.");
+      it.price = p; delete it.prices; delete it.priceChoice;
+    } else {
+      var pq = f.priceQ.trim(); if (!pq) return fail("Give the price option a name (for example Fat).");
+      var prices = {}, labels = [];
+      for (var j = 0; j < f.priceRows.length; j++) {
+        var r = f.priceRows[j], lab = r.label.trim(), pr = parsePrice(r.price);
+        if (!lab && !String(r.price).trim()) continue;
+        if (!lab) return fail("Every price option needs a name.");
+        if (pr == null || isNaN(pr)) return fail("Enter a price for \"" + lab + "\".");
+        if (prices[lab] != null) return fail("Two price options are both called \"" + lab + "\".");
+        prices[lab] = pr; labels.push(lab);
+      }
+      if (labels.length < 2) return fail("Add at least two price options, or choose \"One price\".");
+      it.prices = prices; it.priceChoice = pq; delete it.price;
+      if (!f.complex) {
+        if (choices.indexOf(pq) > -1) return fail("\"" + pq + "\" is used twice. Rename the price option or the question.");
+        choices.unshift(pq); block[pq] = labels;
+      }
+    }
+    if (!f.complex) {
+      if (choices.length) { it.choices = choices; it.combos = [block]; } else { delete it.choices; delete it.combos; }
+      if (it.packingSkip) Object.keys(it.packingSkip).forEach(function (k) { if (choices.indexOf(k) === -1) delete it.packingSkip[k]; });
+    }
+    if (f.packing === "usual") delete it.packing; else if (f.packing === "none") it.packing = [];
+    var days = DAY_ORDER.filter(function (d) { return f.days.indexOf(d) > -1; });
+    if (days.length && days.length < 7) it.days = days; else delete it.days;
+    if (f.until) it.until = f.until; else delete it.until;
+    if (f.hidden) it.hidden = true; else delete it.hidden;
+    if (f.idx < 0) { cat.items.push(it); noteChange("new item " + it.name); }
+    else {
+      if (JSON.stringify(it) !== JSON.stringify(cat.items[f.idx])) noteChange(it.name + " updated");
+      cat.items[f.idx] = it;
+    }
+    menu.edit = null; menuRender();
+    toast(f.idx < 0 ? "Added " + it.name + ". Press Publish when you're done." : "Saved. Press Publish when you're done.");
+  }
+  function menuDeleteItem() {
+    var f = menu.edit, cat = curCat(); if (!f || f.idx < 0 || !cat) return;
+    var it = cat.items[f.idx];
+    if (!window.confirm("Delete \"" + it.name + "\" from the menu?\n\nTip: to hide it for a while, use the Sold out switch instead.")) return;
+    cat.items.splice(f.idx, 1); noteChange("removed " + it.name);
+    menu.edit = null; menuRender();
+  }
+  function menuPublish() {
+    if (menu.busy || !menuDirty()) return;
+    if (menu.edit && !window.confirm("You have an item open that isn't saved. Publish without it?")) return;
+    var summary = menu.changes.length ? menu.changes.slice(0, 4).join(", ") + (menu.changes.length > 4 ? " (+" + (menu.changes.length - 4) + " more)" : "") : "menu changes";
+    if (!window.confirm("Publish these changes to the website?\n\n" + menu.changes.join("\n"))) return;
+    menu.busy = true; menuRender();
+    menuApi({ action: "save", categories: menu.cats, baseSha: menu.sha, summary: summary }).then(function (res) {
+      menu.busy = false;
+      if (!res || !res.ok) {
+        menuStatus(res && res.error === "invalid" ? "Couldn't publish: " + (res.detail || "something in the menu isn't right.") : MENU_ERRORS[res && res.error] || "Couldn't publish. Check your internet and try again.", "err");
+        menuRender(); if (res && res.error === "changed") menuOfferReload(); return;
+      }
+      menu.base = mClone(menu.cats); menu.sha = res.sha || menu.sha; menu.changes = []; menu.edit = null;
+      menu.hist.unshift({ sha: "", date: new Date().toISOString(), message: "Menu (staff page): " + summary });
+      menuWatch(res.stamp); menuRender();
+    }).catch(function () { menu.busy = false; menuStatus("Couldn't publish. Check your internet and try again.", "err"); menuRender(); });
+  }
+  function menuOfferReload() {
+    var st = $("adm-menu-status"), b = el("button", "adm-link-btn", " Reload menu"); b.type = "button";
+    b.addEventListener("click", function () { menu.cats = null; menuLoad(); }); st.appendChild(b);
+  }
+  // After publishing, check the live website until the new menu is there
+  function menuWatch(stamp) {
+    menu.pending = { stamp: stamp, at: Date.now() };
+    menuStatus("⏳ Publishing… the website updates in about 2 minutes. You can keep working.", "");
+    var tick = function () {
+      if (!menu.pending || menu.pending.stamp !== stamp) return;
+      fetch("../meat-menu.js?check=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
+        if (!menu.pending || menu.pending.stamp !== stamp) return;
+        if (t.indexOf(stamp) > -1) { menu.pending = null; menuStatus("✅ Your changes are live on the website.", "ok"); return; }
+        if (Date.now() - menu.pending.at > 6 * 60000) { menu.pending = null; menuStatus("Still publishing. It can take a few more minutes; check the order page later.", ""); return; }
+        setTimeout(tick, 10000);
+      }).catch(function () { setTimeout(tick, 15000); });
+    };
+    setTimeout(tick, 20000);
+  }
+  function menuRestore(h) {
+    if (!h.sha || menu.busy) return;
+    if (menuDirty() && !window.confirm("You have unpublished changes. Restoring will throw them away. Continue?")) return;
+    if (!window.confirm("Put back the menu from " + (h.date ? new Date(h.date).toLocaleString() : "that time") + "?")) return;
+    menu.busy = true; menuStatus("Restoring…");
+    menuApi({ action: "restore", commit: h.sha }).then(function (res) {
+      menu.busy = false;
+      if (!res || !res.ok) { menuStatus(MENU_ERRORS[res && res.error] || "Couldn't restore. Try again.", "err"); return; }
+      menuLoad().then(function () { menuWatch(res.stamp); });
+    }).catch(function () { menu.busy = false; menuStatus("Couldn't restore. Try again.", "err"); });
+  }
+  function menuOpen() {
+    $("adm-menu").hidden = false;
+    if (!menu.loaded && !menu.busy) menuLoad(); else menuRender();
+  }
+  function menuClose() { $("adm-menu").hidden = true; }
+  $("adm-menu-open").addEventListener("click", function () {
+    if (!$("adm-walk").hidden) $("adm-walk-close").click();
+    if (!$("adm-deal").hidden) $("adm-deal-close").click();
+    menuOpen(); window.scrollTo(0, 0);
+  });
+  $("adm-menu-close").addEventListener("click", menuClose);
+  $("adm-menu-additem").addEventListener("click", function () { menuOpenEditor(-1); });
+  $("adm-menu-publish").addEventListener("click", menuPublish);
+  $("adm-menu-discard").addEventListener("click", function () {
+    if (!window.confirm("Throw away all changes that aren't published?")) return;
+    menu.cats = mClone(menu.base); menu.changes = []; menu.edit = null; menuRender();
+  });
+  window.addEventListener("beforeunload", function (e) { if (menuDirty()) { e.preventDefault(); e.returnValue = ""; } });
+
   // Section tabs: walk-in and deal panels show inside the page while their tab is selected
   function navSync() {
-    var walk = !$("adm-walk").hidden, dealOn = !$("adm-deal").hidden;
-    document.body.classList.toggle("mode-panel", walk || dealOn);
-    $("adm-nav-orders").setAttribute("aria-selected", walk || dealOn ? "false" : "true");
+    var walk = !$("adm-walk").hidden, dealOn = !$("adm-deal").hidden, menuOn = !$("adm-menu").hidden;
+    document.body.classList.toggle("mode-panel", walk || dealOn || menuOn);
+    $("adm-nav-orders").setAttribute("aria-selected", walk || dealOn || menuOn ? "false" : "true");
+    $("adm-menu-open").setAttribute("aria-selected", menuOn ? "true" : "false");
     $("adm-walk-open").setAttribute("aria-selected", walk ? "true" : "false");
     $("adm-deal-open").setAttribute("aria-selected", dealOn ? "true" : "false");
   }
@@ -777,14 +1245,16 @@
     var navObs = new MutationObserver(navSync);
     navObs.observe($("adm-walk"), { attributes: true, attributeFilter: ["hidden"] });
     navObs.observe($("adm-deal"), { attributes: true, attributeFilter: ["hidden"] });
+    navObs.observe($("adm-menu"), { attributes: true, attributeFilter: ["hidden"] });
   }
   $("adm-nav-orders").addEventListener("click", function () {
     if (!$("adm-walk").hidden) $("adm-walk-close").click();
     if (!$("adm-deal").hidden) $("adm-deal-close").click();
+    if (!$("adm-menu").hidden) menuClose();
     navSync(); window.scrollTo(0, 0);
   });
-  $("adm-walk-open").addEventListener("click", function () { if (!$("adm-deal").hidden) $("adm-deal-close").click(); window.scrollTo(0, 0); }, true);
-  $("adm-deal-open").addEventListener("click", function () { if (!$("adm-walk").hidden) $("adm-walk-close").click(); window.scrollTo(0, 0); }, true);
+  $("adm-walk-open").addEventListener("click", function () { if (!$("adm-deal").hidden) $("adm-deal-close").click(); menuClose(); window.scrollTo(0, 0); }, true);
+  $("adm-deal-open").addEventListener("click", function () { if (!$("adm-walk").hidden) $("adm-walk-close").click(); menuClose(); window.scrollTo(0, 0); }, true);
   $("adm-walk-open").addEventListener("click", wOpen);
   $("adm-walk-close").addEventListener("click", wClose);
   $("adm-walk-bg").addEventListener("click", wClose);

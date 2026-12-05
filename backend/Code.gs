@@ -240,6 +240,7 @@ function adminRequest(d) {
     if (d.action === "chatReply") return jsonReply(chatReply(d));
     if (d.action === "dealInfo") return jsonReply(dealInfo());
     if (d.action === "addSubscriber") return jsonReply(staffAddSubscriber(d));
+    if (d.action === "menuAuth") return jsonReply({ ok: true });   // /api/menu checks the passcode this way
     if (d.action === "sendDeal") return jsonReply(sendDeal(d));
     if (d.action === "dealImage") return jsonReply(dealImageSave(d));
     if (d.action === "quickPrint") return jsonReply(quickPrint(d.order || {}));
