@@ -362,3 +362,8 @@
 .admin-body.mode-panel { overflow: auto !important; }
 .adm-alarm { top: 128px; }
 @media (max-width: 480px) { .adm-alarm { top: 124px; } }
+
+/* Use the whole laptop/monitor screen: more orders side by side; phones stay one column */
+@media (min-width: 1300px) { .adm-wrap { max-width: 1680px; } .adm-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1900px) { .adm-wrap { max-width: 2200px; } .adm-list { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.admin-body.mode-panel .adm-wrap { max-width: 1120px; }
