@@ -152,6 +152,18 @@ CALL_SECRET and PRINT_KEY are saved inside the script, so they're never re-typed
 Stop it any time: run `stopAutoUpdate`. Status: Project Settings → Script properties
 (LAST_UPDATE, LAST_UPDATE_ERROR).
 
+## Menu tab (staff page): edit the website menu
+
+Staff page → Menu: change prices, mark items sold out, add items and categories,
+edit cut options, then Publish. `/api/menu` checks the staff passcode with the
+order sheet (`menuAuth`), rewrites the categories list in `meat-menu.js` on
+GitHub, and Cloudflare redeploys in about 2 minutes (the static-menu GitHub
+Action refreshes the plain-HTML copy on the order page). Items with linked
+choices (several combo blocks) keep their choices; prices and sold out still work.
+
+One-time setup: a GitHub fine-grained token (this repository only,
+Contents: Read and write) saved in Cloudflare Pages as the secret `GITHUB_TOKEN`.
+
 ## Walk-in tickets (staff page)
 
 "🖨️ Print a walk-in ticket" on the staff page: pick items and cuts (or type
