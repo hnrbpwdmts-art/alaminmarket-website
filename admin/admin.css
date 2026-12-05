@@ -245,3 +245,120 @@
 .adm-deal-photo-side { display: flex; flex-direction: column; gap: 6px; font-size: .92rem; }
 .adm-deal-preview-img { display: block; max-width: 100%; max-height: 220px; border-radius: 12px; margin: 6px 0 8px; }
 .adm-deal-preview-img[hidden] { display: none; }
+
+/* =====================================================================
+   Professional refresh (Dec 2026): calmer surfaces, clearer hierarchy.
+   Overrides the rules above; class names and layout hooks are unchanged.
+   ===================================================================== */
+.admin-body { --adm-bg: #f2f1ec; --adm-line: #e4e0d4; --adm-ink: #1c2320; --adm-sub: #5d6661; --adm-gold: #c8a24a;
+  background: var(--adm-bg); color: var(--adm-ink); }
+.adm-wrap { max-width: 1120px; padding: 0 20px; }
+@media (max-width: 480px) { .adm-wrap { padding: 0 14px; } }
+
+/* Top bar */
+.adm-top { background: #173b2a; box-shadow: 0 1px 0 rgba(0,0,0,.08), inset 0 -3px 0 var(--adm-gold); }
+.adm-top-inner { min-height: 64px; padding-bottom: 3px; }
+.adm-brand { gap: 12px; }
+.adm-brand img { width: 40px; height: 40px; box-shadow: 0 0 0 2px rgba(255,255,255,.25); }
+.adm-brand-text { display: flex; flex-direction: column; line-height: 1.1; }
+.adm-brand-name { font: 700 1.12rem var(--serif); letter-spacing: .01em; }
+.adm-brand-sub { font: 600 .74rem var(--sans); letter-spacing: .12em; text-transform: uppercase; color: #d9c48d; margin-top: 3px; }
+.adm-text-btn { border-color: rgba(255,255,255,.28); background: rgba(255,255,255,.06); padding: 8px 14px; font-weight: 600; }
+.adm-text-btn:hover, .adm-icon-btn:hover { background: rgba(255,255,255,.16); }
+.adm-top .adm-icon-btn { width: 40px; height: 40px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.22); }
+@media (max-width: 420px) { .adm-brand-sub { display: none; } .adm-brand-name { font-size: 1rem; } }
+
+/* Shortcut tiles */
+.adm-shortcuts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 18px 0 4px; }
+.adm-shortcuts .adm-deal-open { display: flex; align-items: center; gap: 12px; margin: 0; padding: 14px 16px; border: 1px solid var(--adm-line); border-radius: 14px;
+  background: #fff; color: var(--adm-ink); box-shadow: 0 1px 2px rgba(23,59,42,.05); transition: border-color .15s, box-shadow .15s, transform .15s; }
+.adm-shortcuts .adm-deal-open:hover { border-color: #c9c2ae; box-shadow: 0 6px 18px rgba(23,59,42,.10); transform: translateY(-1px); background: #fff; }
+.adm-sc-icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; font-size: 1.3rem; background: #e7f0ea; }
+.adm-walk-open .adm-sc-icon { background: #f8efd9; }
+.adm-sc-text { display: flex; flex-direction: column; min-width: 0; }
+.adm-sc-title { font: 700 1rem var(--sans); }
+.adm-sc-sub { font: 500 .84rem var(--sans); color: var(--adm-sub); margin-top: 2px; }
+@media (max-width: 480px) {
+  .adm-shortcuts { gap: 10px; margin-top: 14px; }
+  .adm-shortcuts .adm-deal-open { flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; }
+  .adm-sc-icon { width: 38px; height: 38px; font-size: 1.15rem; }
+  .adm-sc-sub { font-size: .78rem; }
+}
+
+/* Tabs: one segmented bar */
+.adm-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 16px 0 6px; padding: 4px; background: #fff;
+  border: 1px solid var(--adm-line); border-radius: 14px; overflow: visible; flex-wrap: nowrap; }
+.adm-tab { min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--adm-sub); font: 700 .95rem var(--sans); padding: 0 8px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.adm-tab:hover { background: #f4f2ea; color: var(--adm-ink); }
+.adm-tab[aria-selected="true"] { background: #173b2a; color: #fff; box-shadow: 0 2px 6px rgba(23,59,42,.25); }
+.adm-count { background: #efece2; color: var(--adm-ink); font-weight: 700; }
+@media (max-width: 480px) {
+  .adm-tabs { gap: 2px; padding: 3px; }
+  .adm-tab { flex: none; font-size: .82rem; gap: 4px; padding: 0 4px; min-height: 42px; }
+  .adm-count { min-width: 19px; height: 19px; font-size: .72rem; padding: 0 5px; }
+}
+.adm-status-line { font-size: .8rem; color: var(--adm-sub); margin: 6px 4px 12px; }
+
+/* Order cards */
+.adm-list { gap: 14px; }
+@media (min-width: 1000px) { .adm-list { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+.adm-card { position: relative; border: 1px solid var(--adm-line); border-left: 0; border-radius: 16px; padding: 16px 18px 18px;
+  box-shadow: 0 1px 2px rgba(23,59,42,.05), 0 8px 24px rgba(23,59,42,.05); overflow: hidden; }
+.adm-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: #d8d2c0; }
+.adm-card.is-new::before { background: var(--red); }
+.adm-card.is-confirmed::before { background: #c58a12; }
+.adm-card.is-ready::before { background: #2f7a50; }
+.adm-badge { font-size: .72rem; letter-spacing: .06em; padding: 4px 10px; }
+.adm-num { font: 600 .82rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--adm-sub); background: #f4f2ea; padding: 3px 8px; border-radius: 6px; }
+.adm-when { font-size: 1rem; margin: 12px 0 6px; color: var(--adm-ink); }
+.adm-mode { font-size: .74rem; font-weight: 700; letter-spacing: .03em; padding: 3px 8px; border-radius: 6px; background: #e3eee7; color: #173b2a; margin-right: 4px; }
+.adm-mode.is-delivery { background: #e2ebf7; color: #1f4f8a; }
+.adm-who { align-items: center; padding-bottom: 12px; border-bottom: 1px solid #efece3; }
+.adm-who strong { font-size: 1.18rem; letter-spacing: -.005em; }
+.adm-links { gap: 6px; }
+.adm-links a { display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border: 1px solid var(--adm-line); border-radius: 999px;
+  text-decoration: none; font: 700 .84rem var(--sans); color: #173b2a; background: #fff; }
+.adm-links a:hover { background: #f4f2ea; border-color: #cfc8b3; }
+.adm-address { font-size: .95rem; }
+.adm-items { list-style: none; margin: 12px 0 0; padding: 4px 0; background: none; border-radius: 0; gap: 0; }
+.adm-items li { padding: 8px 0 8px 22px; position: relative; border-bottom: 1px dashed #ebe7dc; line-height: 1.4; }
+.adm-items li:last-child { border-bottom: 0; }
+.adm-items li::before { content: ""; position: absolute; left: 4px; top: 15px; width: 8px; height: 8px; border-radius: 2px; background: var(--adm-gold); }
+.adm-notes { background: #fbf6e6; border-left: 3px solid var(--adm-gold); border-radius: 8px; font-weight: 600; }
+.adm-pay-note { border-left: 3px solid #2563a8; border-radius: 8px; }
+.adm-card-foot { margin-top: 12px; }
+.adm-total { font-size: .92rem; }
+.adm-actions { margin-top: 14px; }
+.adm-act { min-height: 46px; border-radius: 12px; }
+.adm-more { min-height: 46px; border: 1px solid var(--adm-line); border-radius: 12px; }
+.adm-empty { background: #fff; border: 1px dashed var(--adm-line); border-radius: 16px; }
+
+/* New-order alarm and sheets */
+.adm-alarm { border-radius: 14px; top: 72px; }
+.adm-sheet { border: 1px solid var(--adm-line); }
+.adm-login { border: 1px solid var(--adm-line); box-shadow: 0 10px 30px rgba(23,59,42,.08); }
+
+/* Section tabs: Orders | Walk-in ticket | Send a deal. Walk-in and deal open inside the page. */
+.adm-nav { display: flex; gap: 4px; margin: 0 -20px; padding: 0 20px; background: #fff; border-bottom: 1px solid var(--adm-line); position: sticky; top: 67px; z-index: 18; overflow-x: auto; scrollbar-width: none; }
+.adm-nav::-webkit-scrollbar { display: none; }
+.adm-nav-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; background: none;
+  font: 700 .98rem var(--sans); color: var(--adm-sub); cursor: pointer; white-space: nowrap; margin-bottom: -1px; }
+.adm-nav-tab:hover { color: var(--adm-ink); background: #faf9f5; }
+.adm-nav-tab[aria-selected="true"] { color: #173b2a; border-bottom-color: #173b2a; }
+.adm-nav-ico { font-size: 1.05rem; }
+@media (max-width: 480px) {
+  .adm-nav { margin: 0 -14px; padding: 0 6px; gap: 0; justify-content: space-between; }
+  .adm-nav-tab { flex: 1; justify-content: center; gap: 5px; padding: 0 6px; font-size: .84rem; min-height: 50px; }
+}
+/* In-page panels (walk-in / deal) */
+.admin-body.mode-panel #adm-app > :not(.adm-nav) { display: none !important; }
+.admin-body.mode-panel #adm-walk-bg, .admin-body.mode-panel #adm-deal-bg { display: none !important; }
+.admin-body.mode-panel #adm-walk:not([hidden]), .admin-body.mode-panel #adm-deal:not([hidden]) {
+  position: static; transform: none; width: auto; max-width: 760px; max-height: none; overflow: visible; margin: 18px auto 30px;
+  border-radius: 16px; box-shadow: 0 1px 2px rgba(23,59,42,.05), 0 8px 24px rgba(23,59,42,.05); background: #fff; padding: 20px 22px 24px; }
+@media (max-width: 760px) { .admin-body.mode-panel #adm-walk:not([hidden]), .admin-body.mode-panel #adm-deal:not([hidden]) { margin: 14px 14px 30px; padding: 16px 16px 20px; } }
+.admin-body.mode-panel .adm-sheet-head .adm-icon-btn { display: none; }
+.admin-body.mode-panel { overflow: auto !important; }
+.adm-alarm { top: 128px; }
+@media (max-width: 480px) { .adm-alarm { top: 124px; } }

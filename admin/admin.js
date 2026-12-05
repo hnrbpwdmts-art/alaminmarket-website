@@ -765,6 +765,26 @@
     wRender();
   }
   function wClose() { if (walk.sending) return; $("adm-walk").hidden = true; $("adm-walk-bg").hidden = true; }
+  // Section tabs: walk-in and deal panels show inside the page while their tab is selected
+  function navSync() {
+    var walk = !$("adm-walk").hidden, dealOn = !$("adm-deal").hidden;
+    document.body.classList.toggle("mode-panel", walk || dealOn);
+    $("adm-nav-orders").setAttribute("aria-selected", walk || dealOn ? "false" : "true");
+    $("adm-walk-open").setAttribute("aria-selected", walk ? "true" : "false");
+    $("adm-deal-open").setAttribute("aria-selected", dealOn ? "true" : "false");
+  }
+  if (window.MutationObserver) {
+    var navObs = new MutationObserver(navSync);
+    navObs.observe($("adm-walk"), { attributes: true, attributeFilter: ["hidden"] });
+    navObs.observe($("adm-deal"), { attributes: true, attributeFilter: ["hidden"] });
+  }
+  $("adm-nav-orders").addEventListener("click", function () {
+    if (!$("adm-walk").hidden) $("adm-walk-close").click();
+    if (!$("adm-deal").hidden) $("adm-deal-close").click();
+    navSync(); window.scrollTo(0, 0);
+  });
+  $("adm-walk-open").addEventListener("click", function () { if (!$("adm-deal").hidden) $("adm-deal-close").click(); window.scrollTo(0, 0); }, true);
+  $("adm-deal-open").addEventListener("click", function () { if (!$("adm-walk").hidden) $("adm-walk-close").click(); window.scrollTo(0, 0); }, true);
   $("adm-walk-open").addEventListener("click", wOpen);
   $("adm-walk-close").addEventListener("click", wClose);
   $("adm-walk-bg").addEventListener("click", wClose);
