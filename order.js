@@ -789,13 +789,24 @@
   function windowsFor(mode, d, isToday) {
     var cfg = (mode === "delivery" ? M.delivery : M.pickup) || {};
     var list = (d.getDay() === 5 && cfg.fridayTimes) ? cfg.fridayTimes : (cfg.times || []);
+    function endMins(t) {
+      var m = t.match(/(\d{1,2})(?::(\d\d))?\s*(AM|PM)\s*$/i);
+      if (!m) return null;
+      return ((+m[1] % 12) + (/pm/i.test(m[3]) ? 12 : 0)) * 60 + (+m[2] || 0);
+    }
+    // Early closing day (e.g. Dec 25): only windows ending by then; orders stop at that time
+    var early = M.earlyClose && M.earlyClose[isoDate(d)];
+    var close = early ? endMins(early) : null;
+    if (close != null) list = list.filter(function (t) { var e = endMins(t); return e == null || e <= close; });
     if (!isToday) return list.slice();
     var now = storeNow(), mins = now.getHours() * 60 + now.getMinutes();
+    if (close != null) {
+      if (mins >= close) return [];
+      return list.filter(function (t) { var e = endMins(t); return e == null || e > mins; });
+    }
     return list.filter(function (t) {
-      var m = t.match(/(\d{1,2})(?::(\d\d))?\s*(AM|PM)\s*$/i);
-      if (!m) return true;
-      var h = (+m[1] % 12) + (/pm/i.test(m[3]) ? 12 : 0);
-      return h * 60 + (+m[2] || 0) - 60 >= mins;
+      var e = endMins(t);
+      return e == null || e - 60 >= mins;
     });
   }
   // Every day is offered. If a Friday/Saturday-only item doesn't fit the chosen day,

@@ -95,6 +95,9 @@ window.MEAT_MENU = {
 
   daysAhead: 7,              // how many days ahead customers can choose
   closedDays: [],            // e.g. ["2026-12-25"] to block a date
+  /* Early closing on one date: no orders after this time that day, and no
+     pickup or delivery windows ending after it. Other days stay normal. */
+  earlyClose: { "2026-12-25": "5 PM" },
 
   categories: [
     {
