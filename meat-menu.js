@@ -210,6 +210,21 @@ window.MEAT_MENU = {
           ]
         },
         {
+          id: "chicken-tenders",
+          name: "Chicken Tenders",
+          note: "Sold by weight or by piece.",
+          price: 4.99,
+          priceUnit: "lb",
+          unit: "lb",
+          units: ["lb", "each"],
+          countName: ["tender", "tenders"],
+          min: 1, step: 1,
+          choices: ["Cut"],
+          combos: [
+            { "Cut": ["Whole (no cutting)", "Small pieces (about 1 in)", "Custom (describe below)"] }
+          ]
+        },
+        {
           id: "drumsticks",
           name: "Chicken Drumsticks",
           note: "Sold by weight. Choose No BBQ cut to get them as is.",
@@ -352,7 +367,7 @@ window.MEAT_MENU = {
           id: "beef-feet",
           name: "Beef Feet",
           note: "Priced by weight. Each foot is about 4 lb.",
-          price: 5.99,
+          price: 3.99,
           priceUnit: "lb",
           unit: "each",
           countName: ["foot", "feet"],
