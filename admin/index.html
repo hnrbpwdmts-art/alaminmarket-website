@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#1d4a34">
   <link rel="icon" href="../images/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
-  <link rel="stylesheet" href="../styles.css?v=20261224a">
-  <link rel="stylesheet" href="admin.css?v=20261224a">
+  <link rel="stylesheet" href="../styles.css?v=20261225a">
+  <link rel="stylesheet" href="admin.css?v=20261225a">
 </head>
 <body class="admin-body">
   <header class="adm-top">
@@ -136,7 +136,22 @@
       <h2 id="adm-walk-title">🖨️ Walk-in ticket</h2>
       <button type="button" class="adm-icon-btn" id="adm-walk-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
-    <p class="adm-walk-note">Prints on the meat counter printer. Not saved as an order. Customers never see this.</p>
+    <p class="adm-walk-note">Prints on the meat counter printer and is saved in the Walk-ins tab of the order sheet. Customers never see this.</p>
+    <details class="adm-walk-recent" id="adm-walk-recent">
+      <summary><span>📒 Recent walk-ins</span><span class="adm-walk-recent-count" id="adm-walk-recent-count"></span><span class="adm-walk-recent-hint">Tap to add items to one</span></summary>
+      <div class="adm-walk-recent-body">
+        <div class="adm-walk-recent-bar">
+          <div class="order-opts" id="adm-walk-recent-days"></div>
+          <button type="button" class="btn btn-outline adm-walk-recent-refresh" id="adm-walk-recent-refresh">↻ Refresh</button>
+        </div>
+        <p class="adm-walk-recent-msg" id="adm-walk-recent-msg" role="status"></p>
+        <ul class="adm-walk-recent-list" id="adm-walk-recent-list"></ul>
+      </div>
+    </details>
+    <div class="adm-walk-addon" id="adm-walk-addon" role="status" hidden>
+      <div><strong id="adm-walk-addon-title"></strong><span id="adm-walk-addon-sub"></span></div>
+      <button type="button" class="btn btn-outline" id="adm-walk-addon-cancel">Cancel add-on</button>
+    </div>
     <h3 class="adm-walk-h">1. Pick an item</h3>
     <div class="order-cats adm-walk-cats" id="adm-walk-cats" role="tablist"></div>
     <div class="order-opts order-opts-grid" id="adm-walk-items"></div>
@@ -164,7 +179,10 @@
     <h3 class="adm-walk-h">2. Ticket</h3>
     <ul class="adm-walk-list" id="adm-walk-list"></ul>
     <p class="adm-walk-empty" id="adm-walk-empty">No items yet. Pick an item above.</p>
-    <label class="order-field">Customer name (optional)<input id="adm-walk-name" type="text" autocomplete="off" maxlength="80" placeholder="e.g. Ahmed"></label>
+    <div class="adm-walk-who" id="adm-walk-who">
+      <label class="order-field">Customer name (optional)<input id="adm-walk-name" type="text" autocomplete="off" maxlength="80" placeholder="e.g. Ahmed"></label>
+      <label class="order-field">Phone (optional)<input id="adm-walk-phone" type="tel" inputmode="tel" autocomplete="off" maxlength="20" placeholder="e.g. (310) 555-0123"></label>
+    </div>
     <div class="order-q"><p class="order-q-label">Day</p>
       <div class="order-opts" id="adm-walk-day"></div>
       <label class="order-field adm-walk-date" id="adm-walk-date-wrap" hidden>Pick the date<input id="adm-walk-date" type="date"></label>
@@ -208,8 +226,8 @@
 
   <div class="order-toast" id="adm-toast" role="status" aria-live="polite"></div>
 
-  <script src="../site-config.js?v=20261224a"></script>
-  <script src="../meat-menu.js?v=20261224a"></script>
-  <script src="admin.js?v=20261224a"></script>
+  <script src="../site-config.js?v=20261225a"></script>
+  <script src="../meat-menu.js?v=20261225a"></script>
+  <script src="admin.js?v=20261225a"></script>
 </body>
 </html>

@@ -486,7 +486,8 @@
   function catColor(id, i) { return id === OWN ? OTHER_COLOR : CAT_COLORS[id] || CAT_SPARE[i % CAT_SPARE.length]; }
   function tint(node, col) { node.style.setProperty("--cat", col[0]); node.style.setProperty("--cat-tint", col[1]); }
   var READY_LATER = ["Any time", "10 AM–12 PM", "12–3 PM", "3–6 PM", "6–8 PM"];
-  var walk = { items: [], sending: false, cat: "", item: "", picks: {}, unit: "lb", qty: 1, pack: "", ready: READY[0], day: "today", date: "", bags: 0 };
+  var walk = { items: [], sending: false, cat: "", item: "", picks: {}, unit: "lb", qty: 1, pack: "", ready: READY[0], day: "today", date: "", bags: 0,
+    addTo: null, recent: null, recentDay: "today", recentBusy: false, recentErr: "" };
   var SPLIT = "__split";
   // "3 lb in 2 bags" -> "2 bags (about 1.5 lb each)"
   function bagsText() {
@@ -620,7 +621,16 @@
     var rd = $("adm-walk-ready"); rd.textContent = "";
     readyList().forEach(function (r) { rd.appendChild(chip(r, walk.ready === r, function () { walk.ready = r; wRender(); })); });
     $("adm-walk-print").disabled = walk.sending || !walk.items.length;
-    $("adm-walk-print").textContent = walk.sending ? "Sending…" : "🖨️ Print ticket" + (walk.items.length ? " (" + walk.items.length + " item" + (walk.items.length === 1 ? "" : "s") + ")" : "");
+    $("adm-walk-print").textContent = walk.sending ? "Sending…" : (walk.addTo ? "🖨️ Print add-on ticket" : "🖨️ Print ticket") + (walk.items.length ? " (" + walk.items.length + " item" + (walk.items.length === 1 ? "" : "s") + ")" : "");
+    var a = walk.addTo;
+    $("adm-walk-addon").hidden = !a;
+    $("adm-walk-who").hidden = !!a;
+    $("adm-walk").classList.toggle("is-addon", !!a);
+    if (a) {
+      $("adm-walk-addon-title").textContent = "➕ Adding items to " + (a.name || "walk-in") + " · " + a.num;
+      $("adm-walk-addon-sub").textContent = "Pick the extra items below. They print on their own ADD-ON ticket and are saved with this walk-in.";
+    }
+    wRecentRender();
   }
   function wPick(id) {
     var item = id === OWN ? null : wItem(id);
@@ -688,21 +698,26 @@
   function wPrint() {
     if (!walk.items.length || walk.sending) return;
     walk.sending = true; wRender(); wMsg("");
-    api({ action: "quickPrint", order: { name: $("adm-walk-name").value.trim(), day: walkDayLabel(), ready: walk.ready, notes: $("adm-walk-notes").value.trim(), items: walk.items } })
+    var addTo = walk.addTo;
+    api({ action: "quickPrint", order: { name: addTo ? addTo.name : $("adm-walk-name").value.trim(), phone: addTo ? "" : $("adm-walk-phone").value.trim(),
+      addTo: addTo ? addTo.num : "", day: walkDayLabel(), ready: walk.ready, notes: $("adm-walk-notes").value.trim(), items: walk.items } })
       .then(function (res) {
         walk.sending = false;
         if (!res || !res.ok || res.orderNumber == null) {
           var e = res && res.error;
           wMsg(e === "printing_off" ? "Printing is off: add PRINT_KEY to the order sheet script." :
             e === "no_items" ? "Add at least one item." :
+            e === "not_found" ? "Couldn't find that walk-in ticket (only the last few days can get add-ons). Cancel the add-on and print a new ticket." :
+            addTo && res && res.ok ? "Add-ons start working once the order sheet updates itself (within an hour). Cancel the add-on to print a normal ticket." :
             res && res.ok ? "Paste the newest Code.gs into the order sheet script and deploy a new version." :
             "Couldn't send. Check your internet and try again.", true);
           wRender(); return;
         }
-        wTrack({ id: res.id || "", num: res.orderNumber, name: $("adm-walk-name").value.trim(), day: walkDayLabel(), ready: walk.ready,
+        wTrack({ id: res.id || "", num: res.orderNumber, name: (addTo ? (addTo.name || addTo.num) + " (add-on)" : $("adm-walk-name").value.trim()), day: walkDayLabel(), ready: walk.ready,
           notes: $("adm-walk-notes").value.trim(), items: walk.items.slice() });
-        walk.items = []; walk.ready = READY[0]; walk.day = "today"; walk.date = ""; walk.item = ""; $("adm-walk-name").value = ""; $("adm-walk-notes").value = "";
-        wRender();
+        walk.items = []; walk.ready = READY[0]; walk.day = "today"; walk.date = ""; walk.item = ""; walk.addTo = null;
+        $("adm-walk-name").value = ""; $("adm-walk-phone").value = ""; $("adm-walk-notes").value = "";
+        wRender(); wRecentLoad();
       })
       .catch(function () { walk.sending = false; wRender(); wMsg("Couldn't reach the order sheet. Check your internet and try again.", true); });
   }
@@ -759,10 +774,85 @@
     walk.timer = setTimeout(poll, 4000);
   }
   $("adm-walk-result-ok").addEventListener("click", function () { clearTimeout(walk.timer); walk.last = null; wResult(); });
+  // ---------- Recent walk-ins (saved in the Walk-ins tab) and add-on tickets ----------
+  var RECENT_DAYS = [["today", "Today"], ["yesterday", "Yesterday"], ["week", "Last 7 days"]];
+  function laDayOf(iso) {
+    var d = new Date(iso); if (isNaN(d)) return "";
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  }
+  function wRecentLoad() {
+    if (walk.recentBusy) return;
+    walk.recentBusy = true; walk.recentErr = ""; wRecentRender();
+    api({ action: "walkins", days: 8 }).then(function (res) {
+      walk.recentBusy = false;
+      if (res && res.ok && Array.isArray(res.walkins)) walk.recent = res.walkins;
+      else walk.recentErr = res && res.ok ? "The walk-in list turns on once the order sheet updates itself (within an hour). Tickets still print." : "Couldn't load walk-ins. Tap Refresh to try again.";
+      wRecentRender();
+    }).catch(function () { walk.recentBusy = false; walk.recentErr = "Couldn't reach the order sheet. Tap Refresh to try again."; wRecentRender(); });
+  }
+  function wRecentShown() {
+    var today = laDate(0), yest = laDate(-1);
+    return (walk.recent || []).filter(function (w) {
+      var d = laDayOf(w.parts[0] && w.parts[0].at);
+      return walk.recentDay === "today" ? d === today : walk.recentDay === "yesterday" ? d === yest : true;
+    });
+  }
+  function wRecentRender() {
+    var days = $("adm-walk-recent-days"); if (!days) return;
+    days.textContent = "";
+    RECENT_DAYS.forEach(function (o) { days.appendChild(chip(o[1], walk.recentDay === o[0], function () { walk.recentDay = o[0]; wRecentRender(); })); });
+    var shown = wRecentShown(), todayCount = walk.recent ? (walk.recent.filter(function (w) { return laDayOf(w.parts[0] && w.parts[0].at) === laDate(0); }).length) : null;
+    $("adm-walk-recent-count").textContent = todayCount == null ? "" : todayCount + " today";
+    var msg = $("adm-walk-recent-msg");
+    msg.textContent = walk.recentBusy && !walk.recent ? "Loading…" : walk.recentErr || (walk.recent && !shown.length ? "No walk-in tickets " + (walk.recentDay === "week" ? "in the last 7 days." : walk.recentDay + ".") : "");
+    msg.hidden = !msg.textContent;
+    $("adm-walk-recent-refresh").disabled = walk.recentBusy;
+    var ul = $("adm-walk-recent-list"); ul.textContent = "";
+    shown.forEach(function (w) {
+      var li = el("li", "adm-walk-rec" + (walk.addTo && walk.addTo.num === w.num ? " is-active" : ""));
+      var head = el("div", "adm-walk-rec-head");
+      var t = el("div");
+      t.appendChild(el("strong", null, w.name || "Walk-in"));
+      t.appendChild(el("span", null, [w.num, w.parts[0] && w.parts[0].time, w.phone ? fmtPhone(w.phone) : ""].filter(Boolean).join(" · ")));
+      head.appendChild(t);
+      var b = el("button", "btn btn-primary adm-walk-rec-add", walk.addTo && walk.addTo.num === w.num ? "Adding…" : "➕ Add items");
+      b.type = "button"; b.disabled = walk.sending;
+      b.addEventListener("click", function () { wStartAddon(w); });
+      head.appendChild(b); li.appendChild(head);
+      w.parts.forEach(function (p, i) {
+        var box = el("div", "adm-walk-rec-part");
+        box.appendChild(el("p", "adm-walk-rec-kind", (i === 0 ? "Ticket" : p.kind) + " · " + [p.time, p.day, p.ready].filter(Boolean).join(" · ")));
+        (p.items || []).forEach(function (it) {
+          var line = el("p", "adm-walk-rec-item");
+          line.appendChild(el("b", null, (it.unit === "lb" ? it.qty + " lb " : it.qty + " x ") + it.item));
+          var extra = [it.cuts, it.packing, it.special ? "Note: " + it.special : ""].filter(Boolean).join(" · ");
+          if (extra) line.appendChild(document.createTextNode(" — " + extra));
+          box.appendChild(line);
+        });
+        if (p.notes) box.appendChild(el("p", "adm-walk-rec-item", "Notes: " + p.notes));
+        li.appendChild(box);
+      });
+      ul.appendChild(li);
+    });
+  }
+  function fmtPhone(p) { var m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(p); return m ? "(" + m[1] + ") " + m[2] + "-" + m[3] : p; }
+  function wStartAddon(w) {
+    if (walk.sending) return;
+    walk.addTo = { num: w.num, name: w.name || "" };
+    walk.day = "today"; walk.date = ""; walk.ready = READY[0];
+    $("adm-walk-notes").value = "";
+    $("adm-walk-recent").open = false;
+    wMsg(""); wRender();
+    toast("Pick the extra items for " + (w.name || w.num));
+    setTimeout(function () { $("adm-walk-addon").scrollIntoView({ behavior: "smooth", block: "start" }); }, 30);
+  }
+  $("adm-walk-addon-cancel").addEventListener("click", function () { walk.addTo = null; wMsg(""); wRender(); });
+  $("adm-walk-recent-refresh").addEventListener("click", wRecentLoad);
+  $("adm-walk-recent").addEventListener("toggle", function () { if ($("adm-walk-recent").open && !walk.recent && !walk.recentBusy) wRecentLoad(); });
   function wOpen() {
     $("adm-walk").hidden = false; $("adm-walk-bg").hidden = false; wMsg("");
     if (!walk.cat) walk.cat = (walkCats()[0] || {}).id || "";
-    wRender();
+    wRender(); wRecentLoad();
   }
   function wClose() { if (walk.sending) return; $("adm-walk").hidden = true; $("adm-walk-bg").hidden = true; }
   // ---------- Menu tab: edit the website menu (prices, sold out, items, categories, cut options) ----------

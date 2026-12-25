@@ -245,6 +245,7 @@ function adminRequest(d) {
     if (d.action === "dealImage") return jsonReply(dealImageSave(d));
     if (d.action === "quickPrint") return jsonReply(quickPrint(d.order || {}));
     if (d.action === "ticketStatus") return jsonReply(ticketStatus(d.ids));
+    if (d.action === "walkins") return jsonReply({ ok: true, walkins: listWalkins(Number(d.days) || 2) });
     return jsonReply({ ok: true });
   } catch (err) {
     return jsonReply({ ok: false, error: "server", detail: String(err).slice(0, 200) });
@@ -832,7 +833,8 @@ function queueTicket(ss, d, when, phone, itemsText) {
 function kitchenTicket(d, phone) {
   var msg = String(d.message || "").split("\n"), out = [];
   var pick = function (re) { return msg.filter(function (l) { return re.test(l); }); };
-  if (d.walkin) out.push("** WALK-IN (typed at the store) **");
+  if (d.banner) out.push(d.banner);
+  else if (d.walkin) out.push("** WALK-IN (typed at the store) **");
   if (!d.walkin) out.push("Name: " + String(d.name || "").slice(0, 80));
   if (phone) out.push("Phone: " + prettyPhone(phone));
   if (d.mode === "delivery" && d.address) out.push("Address: " + d.address);
@@ -950,8 +952,26 @@ function markPrinted(ids) {
 
 
 /* ---------------- Walk-in / quick tickets (staff page) ---------------- */
-// Type and print only: the ticket goes to the Printing tab for the printer
-// app. It is NOT saved as an order (no Orders/Items/Customers rows, no calls, no email).
+// The ticket goes to the Printing tab for the printer app, and is saved in the
+// Walk-ins tab (one row per ticket; add-ons get their own row with the same Ticket #).
+// Walk-ins are not website orders: no Orders/Items/Customers rows, no calls, no email.
+var WALKIN_HEADERS = ["Time", "Ticket #", "Kind", "Name", "Phone", "Day", "Ready", "Items", "Notes", "Item count", "Item data"];
+
+function walkinItemText(it) {
+  var amt = it.unit === "lb" ? fmtNum(it.qty) + " lb " : fmtNum(it.qty) + " x ";
+  return amt + it.item + [it.cuts, it.packing, it.special ? "Note: " + it.special : ""].filter(Boolean).map(function (x) { return " · " + x; }).join("");
+}
+
+// Rows of the Walk-ins tab from the last few days (newest last)
+function walkinRows(days) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Walk-ins");
+  if (!sh || sh.getLastRow() < 2) return [];
+  var first = Math.max(2, sh.getLastRow() - 1499);
+  var rows = sh.getRange(first, 1, sh.getLastRow() - first + 1, WALKIN_HEADERS.length).getValues();
+  var since = Date.now() - (days || 3) * 86400000;
+  return rows.filter(function (r) { var t = r[0] instanceof Date ? r[0].getTime() : new Date(r[0]).getTime(); return r[1] && t >= since; });
+}
+
 function quickPrint(o) {
   if (!PRINT_KEY) return { ok: false, error: "printing_off" };
   var items = (Array.isArray(o.items) ? o.items : []).slice(0, 40).map(function (it) {
@@ -962,18 +982,63 @@ function quickPrint(o) {
     };
   }).filter(function (it) { return it.item && it.qty > 0; });
   if (!items.length) return { ok: false, error: "no_items" };
-  var ss = SpreadsheetApp.getActiveSpreadsheet(), tz = ss.getSpreadsheetTimeZone() || "America/Los_Angeles", now = new Date();
-  var num = "W" + Utilities.formatDate(now, tz, "MMdd") + "-" + (Math.floor(Math.random() * 900) + 100);
-  var phone = cleanPhone(o.phone);
-  var who = String(o.name || "").trim().slice(0, 40);
-  queueTicket(ss, {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), tz = ss.getSpreadsheetTimeZone() || "America/Los_Angeles", now = new Date();
+    var recent = walkinRows(4), taken = {};
+    recent.forEach(function (r) { taken[String(r[1])] = (taken[String(r[1])] || []).concat([r]); });
+    var addTo = String(o.addTo || "").trim().slice(0, 20), num, id, kind, who, phone, banner = "";
+    if (addTo) {
+      // Add-on: extra items for a walk-in ticket printed earlier (same customer, same Ticket #)
+      var parts = taken[addTo];
+      if (!parts) return { ok: false, error: "not_found" };
+      var n = parts.length;   // first row is the ticket itself, the rest are add-ons
+      num = addTo; id = addTo + "-A" + n; kind = "Add-on " + n;
+      who = String(parts[0][3] || "").replace(/^'/, "");
+      phone = String(parts[0][4] || "").replace(/^'/, "");
+      banner = "** ADD-ON " + n + " for ticket " + addTo + " (extra items, same customer) **";
+    } else {
+      var stamp = Utilities.formatDate(now, tz, "MMdd");
+      for (var tries = 0; tries < 30; tries++) {
+        num = "W" + stamp + "-" + (Math.floor(Math.random() * 900) + 100);
+        if (!taken[num]) break;
+      }
+      id = num; kind = "New";
+      who = String(o.name || "").trim().slice(0, 40);
+      var p = cleanPhone(o.phone); phone = p.length === 12 ? p : "";
+    }
+    var day = String(o.day || "").trim().slice(0, 40) || "Today, " + Utilities.formatDate(now, tz, "EEE MMM d");
+    var ready = String(o.ready || "Waiting now").slice(0, 40), notes = String(o.notes || "").slice(0, 600);
     // The printer prints the "Order #" big at the top: for walk-ins that's the customer name
-    orderNumber: who ? who.toUpperCase() : "WALK-IN", ticketNo: num, walkin: true, mode: "pickup", channel: "Walk-in",
-    day: String(o.day || "").trim().slice(0, 40) || "Today, " + Utilities.formatDate(now, tz, "EEE MMM d"), time: String(o.ready || "Waiting now").slice(0, 40),
-    name: String(o.name || "").trim().slice(0, 80) || "Walk-in", notes: String(o.notes || "").slice(0, 600),
-    items: items, message: ""
-  }, now, phone.length === 12 ? phone : "", "");
-  return { ok: true, orderNumber: num, id: num };
+    var big = who ? who.toUpperCase() : (addTo ? addTo : "WALK-IN");
+    queueTicket(ss, {
+      orderNumber: addTo ? big + " + ADD-ON" : big, ticketNo: id, walkin: true, banner: banner, mode: "pickup", channel: "Walk-in",
+      day: day, time: ready, name: who || "Walk-in", notes: notes, items: items, message: ""
+    }, now, phone, "");
+    sheet(ss, "Walk-ins", WALKIN_HEADERS).appendRow([now, num, kind, asText(safe(who)), asText(phone), asText(safe(day)), asText(safe(ready)),
+      safe(items.map(walkinItemText).join("\n")), safe(notes), items.length, JSON.stringify(items)]);
+    return { ok: true, orderNumber: num, id: id, kind: kind };
+  } finally { lock.releaseLock(); }
+}
+
+// Walk-in tickets from the last few days for the staff page, newest first, add-ons under their ticket
+function listWalkins(days) {
+  var tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || "America/Los_Angeles";
+  var byNum = {}, order = [];
+  walkinRows(Math.min(Math.max(days || 2, 1), 14)).forEach(function (r) {
+    var num = String(r[1]), items = [];
+    try { items = JSON.parse(String(r[10] || "[]")); } catch (e) { items = []; }
+    var part = { kind: String(r[2] || "New"), at: r[0] instanceof Date ? r[0].toISOString() : String(r[0]),
+      time: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, "EEE h:mm a") : "",
+      day: cellText(r[5], "EEE MMM d"), ready: cellText(r[6], "h:mm a"), notes: String(r[8] || "").replace(/^'/, ""), items: items };
+    if (!byNum[num]) {
+      byNum[num] = { num: num, name: String(r[3] || "").replace(/^'/, ""), phone: String(r[4] || "").replace(/^'/, ""), parts: [] };
+      order.push(num);
+    }
+    byNum[num].parts.push(part);
+  });
+  return order.reverse().slice(0, 60).map(function (k) { return byNum[k]; });
 }
 
 // Has this ticket printed yet? (the staff page asks after a walk-in ticket)
