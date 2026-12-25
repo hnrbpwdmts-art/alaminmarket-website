@@ -455,3 +455,37 @@
   .adm-menu-bar-text span { display: none; }
   .adm-menu-bar-btns .btn { min-height: 42px; padding: 0 16px; font-size: .95rem; }
 }
+
+/* Walk-in: recent tickets (saved in the Walk-ins tab) and add-on mode */
+.adm-walk-recent { border: 1.5px solid #d8e3da; border-radius: 14px; background: #f7faf7; }
+.adm-walk-recent > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px 14px; font-weight: 700; color: var(--green-dark, #143726); min-height: 44px; box-sizing: border-box; }
+.adm-walk-recent > summary::-webkit-details-marker { display: none; }
+.adm-walk-recent > summary::after { content: "▾"; margin-left: auto; transition: transform .15s; }
+.adm-walk-recent[open] > summary::after { transform: rotate(180deg); }
+.adm-walk-recent-count { background: #143726; color: #fff; border-radius: 999px; padding: 2px 9px; font-size: .8rem; }
+.adm-walk-recent-count:empty { display: none; }
+.adm-walk-recent-hint { font-weight: 500; font-size: .85rem; color: var(--muted); }
+.adm-walk-recent-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+.adm-walk-recent-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.adm-walk-recent-refresh { min-height: 40px; padding: 6px 14px; }
+.adm-walk-recent-msg { margin: 0; font-size: .9rem; color: var(--muted); }
+.adm-walk-recent-msg[hidden] { display: none; }
+.adm-walk-recent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; }
+.adm-walk-rec { background: #fff; border: 1.5px solid #e1e8e2; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.adm-walk-rec.is-active { border-color: #c8a24a; background: #fffaf0; }
+.adm-walk-rec-head { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.adm-walk-rec-head > div { min-width: 0; }
+.adm-walk-rec-head strong { display: block; font-size: 1.02rem; overflow-wrap: anywhere; }
+.adm-walk-rec-head span { display: block; font-size: .85rem; color: var(--muted); }
+.adm-walk-rec-add { flex: none; min-height: 40px; padding: 6px 12px; font-size: .9rem; }
+.adm-walk-rec-part { border-top: 1px dashed #dfe6e0; padding-top: 6px; }
+.adm-walk-rec-kind { margin: 0 0 2px; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #8a6a1f; }
+.adm-walk-rec-item { margin: 0; font-size: .9rem; overflow-wrap: anywhere; }
+.adm-walk-addon { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; background: #fff4dc; border: 2px solid #c8a24a; border-radius: 14px; padding: 12px 14px; scroll-margin-top: 80px; }
+.adm-walk-addon[hidden] { display: none; }
+.adm-walk-addon strong { display: block; font-size: 1.02rem; color: #143726; }
+.adm-walk-addon span { display: block; font-size: .88rem; color: #5b4a1d; }
+.adm-walk-addon .btn { min-height: 40px; }
+.adm-walk-who { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.adm-walk-who[hidden] { display: none; }
+@media (max-width: 560px) { .adm-walk-who { grid-template-columns: 1fr; } }
