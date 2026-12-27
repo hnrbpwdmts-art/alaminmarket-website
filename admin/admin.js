@@ -563,6 +563,8 @@
   var SKINLESS_FIRST = { "whole-chicken": 1, "whole-chicken-hand": 1, "leg-quarter": 1 };
   function wDefault(item, q, opts) {
     if (q === "Skin" && item && SKINLESS_FIRST[item.id] && opts.indexOf("Without skin") > -1) return "Without skin";
+    // Boneless beef starts without fat (With fat is one tap away)
+    if (q === "Fat" && item && item.id === "beef-boneless" && opts.indexOf("Without fat") > -1) return "Without fat";
     return opts[0];
   }
   function wQuestions(item) {
