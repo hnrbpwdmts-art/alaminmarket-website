@@ -997,7 +997,7 @@ function quickPrint(o) {
       num = addTo; id = addTo + "-A" + n; kind = "Add-on " + n;
       who = String(parts[0][3] || "").replace(/^'/, "");
       phone = String(parts[0][4] || "").replace(/^'/, "");
-      banner = "** ADD-ON " + n + " for ticket " + addTo + " (extra items, same customer) **";
+      banner = "** ADD-ON " + n + " for ticket #" + String(addTo).split("-").pop() + "  (" + addTo + ") - staple to that ticket **";
     } else {
       var stamp = Utilities.formatDate(now, tz, "MMdd");
       for (var tries = 0; tries < 30; tries++) {
@@ -1011,9 +1011,12 @@ function quickPrint(o) {
     var day = String(o.day || "").trim().slice(0, 40) || "Today, " + Utilities.formatDate(now, tz, "EEE MMM d");
     var ready = String(o.ready || "Waiting now").slice(0, 40), notes = String(o.notes || "").slice(0, 600);
     // The printer prints the "Order #" big at the top: for walk-ins that's the customer name
-    var big = who ? who.toUpperCase() : (addTo ? addTo : "WALK-IN");
+    // Printed big at the top: name + short ticket number (#123), so add-on tickets can be matched to it
+    var shortNo = "#" + String(num).split("-").pop();
+    var big = (who ? who.toUpperCase() : "WALK-IN") + " " + shortNo;
+    if (!addTo) banner = "** WALK-IN  ·  Ticket " + shortNo + "  (" + num + ") **";
     queueTicket(ss, {
-      orderNumber: addTo ? big + " + ADD-ON" : big, ticketNo: id, walkin: true, banner: banner, mode: "pickup", channel: "Walk-in",
+      orderNumber: addTo ? big + " ADD-ON" : big, ticketNo: id, walkin: true, banner: banner, mode: "pickup", channel: "Walk-in",
       day: day, time: ready, name: who || "Walk-in", notes: notes, items: items, message: ""
     }, now, phone, "");
     sheet(ss, "Walk-ins", WALKIN_HEADERS).appendRow([now, num, kind, asText(safe(who)), asText(phone), asText(safe(day)), asText(safe(ready)),
