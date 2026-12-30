@@ -815,7 +815,7 @@
       var head = el("div", "adm-walk-rec-head");
       var t = el("div");
       t.appendChild(el("strong", null, (w.name || "Walk-in") + "  #" + String(w.num).split("-").pop()));
-      t.appendChild(el("span", null, [w.num, w.parts[0] && w.parts[0].time, w.phone ? fmtPhone(w.phone) : ""].filter(Boolean).join(" · ")));
+      t.appendChild(el("span", null, [w.parts[0] && w.parts[0].time, w.phone ? fmtPhone(w.phone) : ""].filter(Boolean).join(" · ")));
       head.appendChild(t);
       var b = el("button", "btn btn-primary adm-walk-rec-add", walk.addTo && walk.addTo.num === w.num ? "Adding…" : "➕ Add items");
       b.type = "button"; b.disabled = walk.sending;

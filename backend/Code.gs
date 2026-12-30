@@ -997,13 +997,15 @@ function quickPrint(o) {
       num = addTo; id = addTo + "-A" + n; kind = "Add-on " + n;
       who = String(parts[0][3] || "").replace(/^'/, "");
       phone = String(parts[0][4] || "").replace(/^'/, "");
-      banner = "** ADD-ON " + n + " for ticket #" + String(addTo).split("-").pop() + "  (" + addTo + ") - staple to that ticket **";
+      banner = "** ADD-ON " + n + " for ticket #" + String(addTo).split("-").pop() + " - staple to that ticket **";
     } else {
-      var stamp = Utilities.formatDate(now, tz, "MMdd");
-      for (var tries = 0; tries < 30; tries++) {
-        num = "W" + stamp + "-" + (Math.floor(Math.random() * 900) + 100);
-        if (!taken[num]) break;
-      }
+      // Short ticket numbers #1 to #100, then back to #1 (saved in Script Properties)
+      var props = PropertiesService.getScriptProperties();
+      var next = (Number(props.getProperty("WALKIN_COUNTER")) || 0) % 100 + 1;
+      props.setProperty("WALKIN_COUNTER", String(next));
+      var stamp = Utilities.formatDate(now, tz, "MMdd"), letters = "abcdefghij";
+      num = "W" + stamp + "-" + next;
+      for (var k = 0; taken[num] && k < letters.length; k++) num = "W" + stamp + "-" + next + letters[k];   // only if 100+ in one day
       id = num; kind = "New";
       who = String(o.name || "").trim().slice(0, 40);
       var p = cleanPhone(o.phone); phone = p.length === 12 ? p : "";
@@ -1014,7 +1016,7 @@ function quickPrint(o) {
     // Printed big at the top: name + short ticket number (#123), so add-on tickets can be matched to it
     var shortNo = "#" + String(num).split("-").pop();
     var big = (who ? who.toUpperCase() : "WALK-IN") + " " + shortNo;
-    if (!addTo) banner = "** WALK-IN  ·  Ticket " + shortNo + "  (" + num + ") **";
+    if (!addTo) banner = "** WALK-IN  ·  Ticket " + shortNo + " **";
     queueTicket(ss, {
       orderNumber: addTo ? big + " ADD-ON" : big, ticketNo: id, walkin: true, banner: banner, mode: "pickup", channel: "Walk-in",
       day: day, time: ready, name: who || "Walk-in", notes: notes, items: items, message: ""
