@@ -629,7 +629,7 @@
     $("adm-walk-who").hidden = !!a;
     $("adm-walk").classList.toggle("is-addon", !!a);
     if (a) {
-      $("adm-walk-addon-title").textContent = "➕ Adding items to " + (a.name || "walk-in") + " · " + a.num;
+      $("adm-walk-addon-title").textContent = "➕ Adding items to " + (a.name || "walk-in") + " #" + String(a.num).split("-").pop();
       $("adm-walk-addon-sub").textContent = "Pick the extra items below. They print on their own ADD-ON ticket and are saved with this walk-in.";
     }
     wRecentRender();
@@ -814,7 +814,7 @@
       var li = el("li", "adm-walk-rec" + (walk.addTo && walk.addTo.num === w.num ? " is-active" : ""));
       var head = el("div", "adm-walk-rec-head");
       var t = el("div");
-      t.appendChild(el("strong", null, w.name || "Walk-in"));
+      t.appendChild(el("strong", null, (w.name || "Walk-in") + "  #" + String(w.num).split("-").pop()));
       t.appendChild(el("span", null, [w.num, w.parts[0] && w.parts[0].time, w.phone ? fmtPhone(w.phone) : ""].filter(Boolean).join(" · ")));
       head.appendChild(t);
       var b = el("button", "btn btn-primary adm-walk-rec-add", walk.addTo && walk.addTo.num === w.num ? "Adding…" : "➕ Add items");
