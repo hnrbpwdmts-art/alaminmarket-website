@@ -59,16 +59,31 @@
     } catch (e) { var d = new Date(); return { day: d.getDay(), min: d.getHours() * 60 + d.getMinutes() }; }
   }
   // { open: bool, text: "Open now until 8 PM" / "Closed now. We open tomorrow at 10 AM." }
+  function laIso(k) {
+    try { return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + k * 86400000)); }
+    catch (e) { return ""; }
+  }
+  // Next day with hours that isn't a closed date: "tomorrow at 10 AM" / "Saturday at 10 AM"
+  function nextOpen(day) {
+    var closed = store.closedDates || {};
+    for (var k = 1; k <= 8; k++) {
+      var d = (day + k) % 7, r = (ranges[d] || []).slice().sort(function (x, y) { return x[0] - y[0]; })[0];
+      if (r && !closed[laIso(k)]) return (k === 1 ? "tomorrow" : DAY_NAMES[d]) + " at " + fmt(r[0]);
+    }
+    return "";
+  }
   function openState() {
-    var n = nowLA(), today = (ranges[n.day] || []).slice().sort(function (x, y) { return x[0] - y[0]; });
+    var n = nowLA(), closedWhy = (store.closedDates || {})[laIso(0)];
+    if (closedWhy) { var no = nextOpen(n.day); return { open: false, text: "We're closed today for " + closedWhy + "." + (no ? " We open again " + no + "." : ""), opens: no }; }
+    var today = (ranges[n.day] || []).slice().sort(function (x, y) { return x[0] - y[0]; });
     var cur = today.filter(function (r) { return n.min >= r[0] && n.min < r[1]; })[0];
     if (cur) return { open: true, text: "We're open now until " + fmt(cur[1]) + "." };
     var later = today.filter(function (r) { return r[0] > n.min; })[0];
     if (later) return { open: false, text: n.day === 5 && today.some(function (r) { return r[1] <= n.min; })
       ? "We're closed right now for Friday prayer and open again at " + fmt(later[0]) + "."
       : "We're closed right now and open at " + fmt(later[0]) + " today.", opens: fmt(later[0]) };
-    var nd = (n.day + 1) % 7, next = (ranges[nd] || []).slice().sort(function (x, y) { return x[0] - y[0]; })[0];
-    return { open: false, text: next ? "We're closed right now and open tomorrow at " + fmt(next[0]) + "." : "We're closed right now.", opens: next ? "tomorrow at " + fmt(next[0]) : "" };
+    var no2 = nextOpen(n.day);
+    return { open: false, text: no2 ? "We're closed right now and open " + no2 + "." : "We're closed right now.", opens: no2 };
   }
 
   // ---------- menu (for price answers) ----------

@@ -36,7 +36,9 @@ window.SITE = {
 
     /* The same hours in a format Google reads (24-hour clock).
        Update these too if your hours change. */
-    hoursForGoogle: ["Mo-Th 10:00-20:00", "Fr 10:00-12:15", "Fr 13:15-20:00", "Sa-Su 10:00-20:00"]
+    hoursForGoogle: ["Mo-Th 10:00-20:00", "Fr 10:00-12:15", "Fr 13:15-20:00", "Sa-Su 10:00-20:00"],
+    // Whole days the store is closed (store date: why). "Open now" and the chat skip these days.
+    closedDates: { "2027-01-01": "New Year's Day" }
   },
 
   /* ---------- Website analytics (optional) ----------
@@ -288,9 +290,9 @@ window.SITE = {
      "directions", or a full web address. Leave linkText "" for no link. */
   announcement: {
     show: true,
-    text: "🦃 Frozen halal turkeys for Thanksgiving: $2.99/lb, about 12–14 lb each.",
-    linkText: "Order yours",
-    linkTo: "/halal-turkey/",
-    hideAfter: "2026-11-26"     // banner hides itself from this date (leave "" to keep it up)
+    text: "🎉 Happy New Year from Super Al-Amin! We're closed Friday, Jan 1, and open again Saturday, Jan 2 at 10 AM.",
+    linkText: "Order ahead for Saturday",
+    linkTo: "/order/",
+    hideAfter: "2027-01-02"     // banner hides itself from this date (leave "" to keep it up)
   }
 };
