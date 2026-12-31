@@ -94,7 +94,7 @@ window.MEAT_MENU = {
   packing: ["All in one bag", "1 lb packs", "2 lb packs", "3 lb packs", "5 lb packs", "Other size (write below)"],
 
   daysAhead: 7,              // how many days ahead customers can choose
-  closedDays: [],            // e.g. ["2026-12-25"] to block a date
+  closedDays: ["2027-01-01"], // e.g. ["2026-12-25"] to block a date (Jan 1: New Year's Day)
   /* Early closing on one date: no orders after this time that day, and no
      pickup or delivery windows ending after it. Other days stay normal. */
   earlyClose: { "2026-12-25": "5 PM" },

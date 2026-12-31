@@ -601,6 +601,11 @@
       if (a < 0 || b < 0) return;
       for (var d = a; ; d = (d + 1) % 7) { (ranges[d] = ranges[d] || []).push([mins(m[3]), mins(m[4])]); if (d === b) break; }
     });
+    // Store date (YYYY-MM-DD) k days from today
+    function laIso(k) {
+      try { return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + k * 86400000)); }
+      catch (e) { return ""; }
+    }
     function fmt(m) {
       var h = Math.floor(m / 60), mm = m % 60, ap = h >= 12 ? "PM" : "AM", h12 = h % 12 || 12;
       return h12 + (mm ? ":" + (mm < 10 ? "0" : "") + mm : "") + " " + ap;
@@ -613,6 +618,21 @@
         now = { day: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(get("weekday")), min: (+get("hour") % 24) * 60 + +get("minute") };
       } catch (e) { return; }
       if (now.day < 0) return;
+      var closed = store.closedDates || {}, iso0 = laIso(0);
+      // Next day that has hours and isn't a closed date: "tomorrow at 10 AM" / "Saturday at 10 AM"
+      function nextOpen() {
+        for (var k = 1; k <= 8; k++) {
+          var d = (now.day + k) % 7, r = (ranges[d] || []).slice().sort(function (x, y) { return x[0] - y[0]; })[0];
+          if (r && !closed[laIso(k)]) return (k === 1 ? "tomorrow" : ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][d]) + " at " + fmt(r[0]);
+        }
+        return "";
+      }
+      if (closed[iso0]) {
+        var no = nextOpen();
+        el.textContent = "Closed today for " + closed[iso0] + (no ? " · opens " + no : "");
+        el.className = "hero-status is-closed"; el.hidden = false;
+        return;
+      }
       var today = (ranges[now.day] || []).slice().sort(function (x, y) { return x[0] - y[0]; });
       var open = today.filter(function (r) { return now.min >= r[0] && now.min < r[1]; })[0];
       var text, cls;
@@ -632,8 +652,8 @@
           var gap = today.some(function (r) { return r[1] <= now.min; });
           text = (gap && now.day === 5 ? "Closed for Friday prayer · back at " : "Closed now · opens at ") + fmt(later[0]);
         } else {
-          var nd = (now.day + 1) % 7, next = (ranges[nd] || []).slice().sort(function (x, y) { return x[0] - y[0]; })[0];
-          text = next ? "Closed now · opens tomorrow at " + fmt(next[0]) : "Closed now";
+          var no2 = nextOpen();
+          text = no2 ? "Closed now · opens " + no2 : "Closed now";
         }
         cls = "is-closed";
       }
